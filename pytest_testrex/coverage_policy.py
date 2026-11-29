@@ -18,6 +18,9 @@ from pytest_testrex.layout import is_non_source_directory
 
 PRAGMA = re.compile(r"pragma:\s*no\s*cover")
 
+# The markers lcov and gcovr take to leave C and C++ lines out of a report
+CPP_MARKER = re.compile(r"\b(?:LCOV|GCOV|GCOVR)_EXCL")
+
 # A real pyproject.toml is a few KB; the limit bounds the settings parsed
 MAX_TOML_BYTES = 1024 * 1024
 
@@ -36,14 +39,24 @@ def measured_files(repo_root, tests_dir):
     return found
 
 
-# "path:line" for every no-cover pragma in the files
-def pragma_lines(files, repo_root):
+# "path:line" for every line of the files the pattern matches
+def matching_lines(files, repo_root, pattern):
     found = []
     for path in files:
-        with open(path, "r", encoding = "utf-8") as handle:
+        with open(path, "r", encoding = "utf-8", errors = "replace") as handle:
             found.extend("%s:%d" % (os.path.relpath(path, repo_root), number)
-                         for number, line in enumerate(handle, 1) if PRAGMA.search(line))
+                         for number, line in enumerate(handle, 1) if pattern.search(line))
     return found
+
+
+# "path:line" for every no-cover pragma in the files
+def pragma_lines(files, repo_root):
+    return matching_lines(files, repo_root, PRAGMA)
+
+
+# "path:line" for every lcov or gcovr exclusion marker in the C++ files
+def cpp_marker_lines(files, repo_root):
+    return matching_lines(files, repo_root, CPP_MARKER)
 
 
 # The lines of a multi-line ini value, without blanks

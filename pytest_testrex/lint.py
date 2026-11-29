@@ -217,3 +217,17 @@ def run_luacheck(repo_root, configured, tests, sources):
     return [
         subprocess.run(["luacheck", "--no-color", "--codes", *arguments], cwd = repo_root, capture_output = True, text = True, check = False)
         for arguments in luacheck_runs(repo_root, configured, tests, sources)]
+
+
+###########################################################
+# clang-format
+#
+# clang-format checks the C++ test files and cpp_sources against the
+# repository's .clang-format, changing nothing; any change it would make fails.
+###########################################################
+
+# Run clang-format over the files from repo_root without changing them, and return the finished process
+def run_clang_format(repo_root, program, files):
+    return subprocess.run(
+        [program, "--dry-run", "--Werror", "--style=file", *files],
+        cwd = repo_root, capture_output = True, text = True, check = False)

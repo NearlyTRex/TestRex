@@ -31,6 +31,15 @@ def test_every_no_cover_pragma_is_reported_with_its_line(write_file, tmp_path):
     assert found == [os.path.join("pkg", "a.py") + ":2", os.path.join("pkg", "a.py") + ":3"]
 
 
+def test_every_lcov_and_gcovr_exclusion_marker_is_reported_with_its_line(write_file, tmp_path):
+    path = write_file("src/a.cpp", "int a;\nint b; // LCOV_EXCL_LINE\n// GCOVR_EXCL_START\n// GCOV_EXCL_STOP\n")
+    clean = write_file("src/b.cpp", "int EXCLUDED_LCOV = 1;\n")
+
+    found = coverage_policy.cpp_marker_lines([str(path), str(clean)], str(tmp_path))
+
+    assert found == [os.path.join("src", "a.cpp") + f":{line}" for line in (2, 3, 4)]
+
+
 def test_ini_values_are_read_from_each_file_that_sets_them(write_file, tmp_path):
     write_file(".coveragerc", "[run]\nomit =\n    tests/*\n    venv/*\n")
     write_file("setup.cfg", "[coverage:run]\nomit = scripts/*\n")

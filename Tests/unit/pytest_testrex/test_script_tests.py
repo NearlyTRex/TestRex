@@ -70,6 +70,16 @@ def test_a_file_is_a_script_test_only_under_a_suite_and_outside_data(tmp_path):
     assert script_tests.language_of(str(tmp_path / "greet.test.js"), loaded) is None
 
 
+def test_a_cpp_test_file_is_left_to_the_build_that_runs_it(pytester, sample):
+    ran = sample({"Tests/unit/lib/greet.test.cpp": "TEST(Greet, Works) { EXPECT_TRUE(true); }\n",
+                  "Tests/integration/lib/greet.test.js": "test('greets', () => {});\n"})
+
+    result = pytester.runpytest_inprocess("-p", "no:cacheprovider")
+
+    result.assert_outcomes(passed = 1)
+    assert [path for _, path, _ in ran] == [os.path.join("Tests", "integration", "lib", "greet.test.js")]
+
+
 def test_each_script_test_file_is_one_item_run_from_the_repository(pytester, sample):
     ran = sample({
         "Tests/integration/lib/greet.test.js": "", "Tests/integration/lib/greet_spec.lua": "",

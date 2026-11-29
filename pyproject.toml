@@ -32,6 +32,11 @@ js = [
     "tree-sitter",
     "tree-sitter-javascript",
 ]
+# What the C++ test checks read GoogleTest files with
+cpp = [
+    "tree-sitter",
+    "tree-sitter-cpp",
+]
 # What Lua coverage, linting and test checks read scripts with, and lupa for
 # running Lua inside a test
 lua = [
@@ -50,6 +55,7 @@ testrex_shell_cov = "pytest_testrex.shell_cov"
 testrex_shell_sandbox = "pytest_testrex.shell_sandbox"
 testrex_js_cov = "pytest_testrex.js_cov"
 testrex_lua_cov = "pytest_testrex.lua_cov"
+testrex_cpp_cov = "pytest_testrex.cpp_cov"
 testrex_script_tests = "pytest_testrex.script_tests"
 testrex_process_guard = "pytest_testrex.process_guard"
 

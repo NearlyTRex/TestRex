@@ -1,5 +1,5 @@
 # Local imports
-from pytest_testrex import practices
+from pytest_testrex import discovery, parsers, practices
 
 
 def test_every_change_to_the_process_is_found_with_its_line(parse_sample):
@@ -171,3 +171,18 @@ def test_findings_are_in_line_order_past_line_nine(parse_sample):
     tree = parse_sample("\n".join(["import pytest", *padding, *block, *padding, *block]))
 
     assert practices.broad_raises(tree) == ["line 10", "line 20"]
+
+
+def test_disabled_cpp_tests_and_skips_without_a_reason_are_found():
+    tree = parsers.parse("cpp", """
+        TEST(DISABLED_Manager, Loads) { EXPECT_TRUE(true); }
+        TEST(Manager, DISABLED_Saves) { EXPECT_TRUE(true); }
+        TEST(Manager, Skips) { GTEST_SKIP(); }
+        TEST(Manager, SkipsWithAReason) { GTEST_SKIP() << "needs a display"; }
+        TEST(Manager, Streams) { EXPECT_TRUE(true) << GTEST_SKIP(); }
+        TEST(Manager, Runs) { EXPECT_TRUE(true); }
+        """)
+
+    assert practices.unexplained_cpp_skips(tree, discovery.SCRIPT_LANGUAGES["cpp"]) == [
+        "DISABLED_Manager.Loads (line 2) is disabled", "Manager.DISABLED_Saves (line 3) is disabled",
+        "GTEST_SKIP() without a reason (line 4)", "GTEST_SKIP() without a reason (line 6)"]

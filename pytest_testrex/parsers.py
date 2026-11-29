@@ -11,6 +11,7 @@ import importlib
 # {language: (grammar module, the extra that installs it)}
 GRAMMARS = {
     "bash": ("tree_sitter_bash", "shell"),
+    "cpp": ("tree_sitter_cpp", "cpp"),
     "javascript": ("tree_sitter_javascript", "js"),
     "lua": ("tree_sitter_lua", "lua"),
 }
