@@ -341,8 +341,10 @@ pytest --cpp-cov-lcov coverage/coverage.lcov --cpp-cov-source src --cpp-cov-bran
 Each line and each function counts once, and with `--cpp-cov-branch` each arm of each branch. The
 other options mirror the shell ones: `--cpp-cov-source`, `-exclude`, `-report` and `-fail-under`;
 `--cpp-cov-lcov` may be given more than once, and the counts add up. An implementation file under
-the sources that the tracefile does not hold was built into no test program, and fails the run
-rather than vanishing from the report; a header appears when code in it ran.
+the sources that the tracefile does not hold, and that defines a function or a lambda, was built into
+no test program, and fails the run rather than vanishing from the report. One that defines neither,
+holding only declarations, constants or macros whose bodies a header holds, has no code of its own
+and is passed over; a header appears when code in it ran. The `cpp` extra reads the sources.
 
 **Format.** clang-format, `clang_format` naming which one to match the compiler, checks the test
 files and `cpp_sources` against the repository's `.clang-format` without changing them.

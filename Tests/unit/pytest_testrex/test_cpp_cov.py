@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from pytest_testrex import cpp_cov
+from pytest_testrex import cpp_cov, parsers
 
 SOURCE = "int Pick(bool flag) {\n    if (flag) {\n        return 1;\n    }\n    return 2;\n}\nint Unused() { return 3; }\n"
 
@@ -116,6 +116,27 @@ def test_a_source_that_is_gone_is_reported_by_its_line_numbers(tmp_path):
     assert result["missed_source"] == ["line 4", "never called: line 9"]
 
 
+@pytest.mark.parametrize("text, expected", [
+    ("int Lost() { return 1; }\n", True),
+    ("const auto lost = [] { return 1; };\n", True),
+    ('#include "a.h"\nnamespace a {\nconst int kLimit = 3;\nMAKE_ENUM_CONVERTERS_IMPL(Kind);\n}\n', False),
+    ("MAKE_ENUM_CONVERTERS_IMPL(Kind)\nint After() { return 2; }\n", True),
+])
+def test_code_of_its_own_is_a_function_or_lambda_definition(tmp_path, text, expected):
+    (tmp_path / "a.cpp").write_text(text, encoding="utf-8")
+
+    assert cpp_cov.holds_code(str(tmp_path / "a.cpp")) is expected
+
+
+def test_an_implementation_file_without_code_of_its_own_is_passed_over(tmp_path):
+    write_sample(tmp_path)
+    (tmp_path / "src" / "constants.cpp").write_text('#include "pick.h"\nconst int kLimit = 3;\n', encoding="utf-8")
+
+    results = cpp_cov.measure(str(tmp_path), [str(tmp_path / "src")], tracefiles=["pick.lcov"])
+
+    assert list(results) == [os.path.join("src", "pick.cpp")]
+
+
 def test_an_implementation_file_the_tracefile_lacks_is_an_error_and_a_header_is_passed_over(tmp_path):
     write_sample(tmp_path)
     (tmp_path / "src" / "pick.h").write_text("int Pick(bool flag);\n", encoding="utf-8")
@@ -169,6 +190,15 @@ def test_configure_is_inert_when_disabled_or_on_a_worker(tmp_path, options):
 def test_coverage_asked_for_without_a_tracefile_is_a_usage_error(tmp_path):
     with pytest.raises(pytest.UsageError, match="name it with --cpp-cov-lcov"):
         cpp_cov.pytest_configure(make_config(tmp_path, floor=100.0))
+
+
+def test_configure_fails_clearly_when_the_grammar_is_missing(tmp_path, monkeypatch):
+    def missing(language):
+        raise parsers.ParserMissing(f"reading {language} needs tree-sitter-cpp")
+
+    monkeypatch.setattr(parsers, "get_parser", missing)
+    with pytest.raises(pytest.UsageError, match="needs tree-sitter-cpp"):
+        cpp_cov.pytest_configure(make_config(tmp_path, lcov=["a.lcov"]))
 
 
 def test_a_missing_source_is_a_usage_error(tmp_path):
