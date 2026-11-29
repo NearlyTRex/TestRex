@@ -8,8 +8,12 @@ the sources named by --cpp-cov-source.
 
 A line, and a function, counts as run when the tracefile gives it a count above
 zero. With --cpp-cov-branch each arm of each branch counts too. An
-implementation file under the sources that the tracefile does not hold was
-built into no test program, and is an error rather than a file at 0%.
+implementation file under the sources that the tracefile does not hold, and
+that defines a function, was built into no test program, and is an error
+rather than a file at 0%. One that defines none, holding only declarations,
+constants or macros whose bodies live in a header, has no code of its own for
+the tracefile to hold. Sources are read with tree-sitter-cpp, which the cpp
+extra installs: pip install "pytest-testrex[cpp]".
 
 Enable with --cpp-cov-lcov and at least one of:
     --cpp-cov-lcov PATH     the tracefile, relative to rootdir; repeatable, the
@@ -29,7 +33,8 @@ import os
 
 import pytest
 
-from pytest_testrex import statement_coverage
+from pytest_testrex import parsers, statement_coverage
+from pytest_testrex.discovery import descendants
 from pytest_testrex.statement_coverage import describe_statement, is_excluded, is_worker
 
 PREFIX = "cpp-cov"
@@ -38,6 +43,9 @@ TITLE = "C++ coverage"
 # Files a build compiles, which a tracefile must hold, and the headers it holds when code in them ran
 IMPLEMENTATION_EXTENSIONS = (".c", ".cc", ".cpp", ".cxx")
 HEADER_EXTENSIONS = (".h", ".hh", ".hpp", ".hxx", ".inl")
+
+# The syntax that puts code of its own in a source
+CODE_NODES = {"function_definition", "lambda_expression"}
 
 
 class TracefileError(statement_coverage.SourceError):
@@ -166,10 +174,18 @@ def measure_record(record, lines, branch=False):
             "missed_source": [text for _, text in missed]}
 
 
+def holds_code(path):
+    """Whether a source defines a function or a lambda, and so has code a test must run.
+
+    tree-sitter recovers from what it can't parse, as a macro the preprocessor would expand."""
+    tree = parsers.get_parser("cpp").parse(statement_coverage.read_source(path, TracefileError).encode())
+    return any(node.type in CODE_NODES for node in descendants(tree.root_node))
+
+
 def measure(root, sources, branch=False, exclude=(), tracefiles=()):
     """Measure every source under sources, bar those matching an exclude glob, against the
-    tracefiles; keys are paths relative to root. An implementation file the tracefiles
-    don't hold is an error."""
+    tracefiles; keys are paths relative to root. An implementation file with code of its
+    own that the tracefiles don't hold is an error."""
     records = read_tracefiles(tracefiles, root)
     results = {}
     for source in statement_coverage.find_sources(sources, IMPLEMENTATION_EXTENSIONS + HEADER_EXTENSIONS):
@@ -178,7 +194,7 @@ def measure(root, sources, branch=False, exclude=(), tracefiles=()):
             continue
         record = records.get(os.path.realpath(source))
         if record is None:
-            if source.endswith(IMPLEMENTATION_EXTENSIONS):
+            if source.endswith(IMPLEMENTATION_EXTENSIONS) and holds_code(source):
                 raise TracefileError(f"{name}: not in the tracefile, so no test program was built from it")
             continue
         results[name] = measure_record(record, source_lines(source), branch)
@@ -207,6 +223,10 @@ def pytest_configure(config):
     if not tracefiles:
         raise pytest.UsageError(f"C++ coverage reads a tracefile the build wrote; name it with --{PREFIX}-lcov")
     statement_coverage.get_sources(config, PREFIX)
+    try:
+        parsers.get_parser("cpp")
+    except parsers.ParserMissing as error:
+        raise pytest.UsageError(str(error)) from error
     config.cpp_cov_tracefiles = tuple(tracefiles)
 
 
