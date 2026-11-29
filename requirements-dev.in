@@ -10,6 +10,8 @@ tree-sitter-bash
 # JavaScript and Lua: their parsers, and Lua run inside tests
 tree-sitter-javascript
 tree-sitter-lua
+# C++: the GoogleTest files' parser
+tree-sitter-cpp
 lupa
 shfmt-py
 # CI installs this package with --no-build-isolation, so its build backend comes from here

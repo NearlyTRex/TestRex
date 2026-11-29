@@ -57,7 +57,8 @@ class Survey:
                 ("test_file", self.test_files), ("python_file", self.all_files),
                 ("integration_file", self.integration_files), ("unit_file", self.unit_files),
                 ("split_package", self.split_packages), ("mirror_directory", self.mirror_directories),
-                ("script_test_file", self.script_test_files)]:
+                ("script_test_file", self.script_test_files), ("cpp_test_file", self.cpp_test_files),
+                ("runnable_test_file", self.runnable_test_files)]:
             found[argument] = (values, [self.relative(path) for path in values])
         found["source_module"] = (self.source_modules, list(self.source_modules))
         found["library_rule"] = (list(LIBRARY_RULES), list(LIBRARY_RULES))
@@ -72,9 +73,20 @@ class Survey:
     def language_of(self, path):
         return script_language(os.path.basename(path), self.settings.script_test_patterns)
 
+    # The GoogleTest files, which the repository's build runs
+    @property
+    def cpp_test_files(self):
+        return [path for path in self.script_test_files if self.language_of(path) == "cpp"]
+
+    # The standalone test files a runner here runs
+    @property
+    def runnable_test_files(self):
+        return [path for path in self.script_test_files if SCRIPT_LANGUAGES[self.language_of(path)].runner]
+
     # (test files, sources) a language's linter reads
     def lint_files(self, language):
-        sources = {"javascript": self.settings.js_sources, "lua": self.settings.lua_sources}[language]
+        sources = {
+            "javascript": self.settings.js_sources, "lua": self.settings.lua_sources, "cpp": self.settings.cpp_sources}[language]
         tests = [path for path in self.script_test_files if self.language_of(path) == language]
         return tests, find_sources(sources, SCRIPT_LANGUAGES[language].extensions)
 
@@ -257,6 +269,14 @@ class TestRex:
 
         assert not unchecked, f"asserts nothing: {unchecked}"
 
+    def test_a_cpp_test_is_neither_disabled_nor_skipped_without_a_reason(self, cpp_test_file, testrex_survey):
+        # GoogleTest builds a DISABLED_ test and never runs it, and a bare
+        # GTEST_SKIP() reports a skip nobody can explain.
+        syntax, tree = testrex_survey.read_script(cpp_test_file)
+        found = practices.unexplained_cpp_skips(tree, syntax)
+
+        assert not found, f"tests that never run, or skip without saying why: {found}"
+
     def test_every_script_test_checks_something(self, script_test_file, testrex_survey):
         # The runner passes a test whose callback only calls the code.
         syntax, tree = testrex_survey.read_script(script_test_file)
@@ -406,12 +426,13 @@ class TestRex:
         assert not requirements.module_marked(parsed(unit_file), marker), (
             f"is marked {marker} but is not in an integration suite; move it or drop the marker")
 
-    def test_a_script_test_lives_in_an_integration_suite(self, script_test_file, testrex_survey):
-        # Its runner is a program outside the process, so it is an integration test.
+    def test_a_script_test_lives_in_an_integration_suite(self, runnable_test_file, testrex_survey):
+        # Its runner is a program outside the process, so it is an integration
+        # test. A C++ test is compiled into the build's own test programs instead.
         settings = testrex_survey.settings
-        runner = SCRIPT_LANGUAGES[testrex_survey.language_of(script_test_file)].runner[0]
+        runner = SCRIPT_LANGUAGES[testrex_survey.language_of(runnable_test_file)].runner[0]
 
-        assert any(script_test_file.startswith(suite + os.sep) for suite in settings.integration_dirs), (
+        assert any(runnable_test_file.startswith(suite + os.sep) for suite in settings.integration_dirs), (
             f"runs under {runner}, a program outside the process; move it to an integration suite: "
             f"{list(settings.integration_suites)}")
 
@@ -434,8 +455,10 @@ class TestRex:
             pytest.skip("check_coverage_config is off in [tool.testrex]")
         files = coverage_policy.measured_files(settings.repo_root, settings.tests_dir)
         omit, exclude = coverage_policy.declared_exclusions(settings.repo_root)
+        cpp_tests, cpp_sources = testrex_survey.lint_files("cpp")
         problems = {
             "no-cover pragmas": coverage_policy.pragma_lines(files, settings.repo_root),
+            "C++ exclusion markers": coverage_policy.cpp_marker_lines(cpp_tests + cpp_sources, settings.repo_root),
             "omit patterns": coverage_policy.disallowed(omit, settings.coverage_omit_allowed),
             "exclusion patterns": coverage_policy.disallowed(exclude, settings.coverage_exclude_allowed),
         }
@@ -529,7 +552,7 @@ class TestRex:
         assert not failures, "\n".join(failures)
 
     ###########################################################
-    # eslint and luacheck
+    # eslint, luacheck and clang-format
     ###########################################################
 
     def test_eslint_is_clean(self, testrex_survey):
@@ -555,3 +578,14 @@ class TestRex:
             for result in lint.run_luacheck(settings.repo_root, settings.luacheck_config, tests, sources) if result.returncode]
 
         assert not failures, "\n".join(failures)
+
+    def test_clang_format_is_clean(self, testrex_survey):
+        settings = testrex_survey.settings
+        tests, sources = testrex_survey.lint_files("cpp")
+        if not tests + sources:
+            pytest.skip("no C++ test files or cpp_sources")
+        if not lint.installed(settings.clang_format):
+            pytest.skip(f"{settings.clang_format} not installed")
+        result = lint.run_clang_format(settings.repo_root, settings.clang_format, tests + sources)
+
+        assert result.returncode == 0, result.stdout + result.stderr

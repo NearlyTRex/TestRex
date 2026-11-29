@@ -155,6 +155,14 @@ def test_eslint_runs_over_the_files_from_the_repository(commands, tmp_path):
           "--env", "es2022", "--parser-options", "ecmaVersion:2022", "a.test.js"], str(tmp_path))]
 
 
+def test_clang_format_checks_the_files_from_the_repository_without_changing_them(commands, tmp_path):
+    result = lint.run_clang_format(str(tmp_path), "clang-format-23", ["a.test.cpp", "src/a.h"])
+
+    assert result.returncode == 0
+    assert commands == [
+        (["clang-format-23", "--dry-run", "--Werror", "--style=file", "a.test.cpp", "src/a.h"], str(tmp_path))]
+
+
 def test_luacheck_gives_test_files_the_busted_globals_without_a_config(tmp_path):
     assert lint.luacheck_runs(str(tmp_path), "", ["a_spec.lua"], ["a.lua"]) == [
         ["--no-config", "--std", "max+busted", "a_spec.lua"], ["--no-config", "--std", "max", "a.lua"]]

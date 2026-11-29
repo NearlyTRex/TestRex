@@ -2,6 +2,7 @@
 import ast
 
 # Local imports
+from pytest_testrex.discovery import callee_name, calls_in, macro_tests
 from pytest_testrex.standards import dotted_name, imported_names
 
 ###########################################################
@@ -9,7 +10,8 @@ from pytest_testrex.standards import dotted_name, imported_names
 #
 # Habits that make tests flaky or hide what they check: changing the whole
 # process where later tests inherit it, a pytest.raises that accepts any error
-# or wraps more than the call that raises, and a skip nobody can explain.
+# or wraps more than the call that raises, and a skip nobody can explain, or
+# in GoogleTest a DISABLED_ test, which is built and never run.
 ###########################################################
 
 # Calls that change the whole process, and so every test that runs after them
@@ -120,3 +122,26 @@ def unexplained_skips(tree):
         elif isinstance(node, ast.Attribute) and id(node) not in called and is_bare_mark(node, imports):
             found.append(node.lineno)
     return ["line %d" % line for line in sorted(found)]
+
+
+# GoogleTest's prefix for a test it builds and never runs, and its skip macro
+DISABLED_PREFIX = "DISABLED_"
+GTEST_SKIP = "GTEST_SKIP"
+
+
+# Whether a GTEST_SKIP() call streams a reason, as in GTEST_SKIP() << "needs a display"
+def streams_reason(call):
+    parent = call.parent
+    return (parent is not None and parent.type == "binary_expression"
+            and parent.child_by_field_name("operator").type == "<<"
+            and parent.child_by_field_name("left").id == call.id)
+
+
+# The GoogleTest tests that are disabled, and each GTEST_SKIP() that gives no reason, by line
+def unexplained_cpp_skips(root, syntax):
+    found = [label + " is disabled" for label, _ in macro_tests(root, syntax)
+             if any(part.startswith(DISABLED_PREFIX) for part in label.split(" ")[0].split("."))]
+    found.extend("GTEST_SKIP() without a reason (line %d)" % (call.start_point[0] + 1)
+                 for call in calls_in(root, syntax)
+                 if callee_name(call, syntax) == GTEST_SKIP and not streams_reason(call))
+    return found

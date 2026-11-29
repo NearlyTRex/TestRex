@@ -37,7 +37,7 @@ DEFAULTS = {
     # Directories under tests_dir that hold data, not tests; never read
     "data_dirs": [],
     # What a split test_<name>/ package may cover besides a source directory
-    "source_extensions": [".py", ".sh", ".js", ".mjs", ".cjs", ".lua"],
+    "source_extensions": [".py", ".sh", ".js", ".mjs", ".cjs", ".lua", ".cpp", ".cc", ".cxx"],
     "max_lines": 900,
     # Fewer test files than this means discovery is looking in the wrong place
     "min_test_files": 1,
@@ -48,13 +48,22 @@ DEFAULTS = {
     # busted; an empty list turns the language off
     "js_test_patterns": ["*.test.js", "*.test.mjs", "*.test.cjs"],
     "lua_test_patterns": ["*_spec.lua"],
+    # GoogleTest files, which the repository's build compiles and runs; the
+    # rules only read them
+    "cpp_test_patterns": ["*.test.cpp", "*_test.cpp"],
     # Code eslint and luacheck read besides those test files: files, or
     # directories searched for the language's extensions
     "js_sources": [],
     "lua_sources": [],
+    # C++ clang-format reads besides the C++ test files: files, or directories
+    # searched for .cpp, .cc, .cxx, .h and .hpp
+    "cpp_sources": [],
     # Linter configs; empty uses the repository's own, else the shipped default
     "eslint_config": "",
     "luacheck_config": "",
+    # The clang-format to run, such as clang-format-23 to match the compiler;
+    # it reads the repository's .clang-format
+    "clang_format": "clang-format",
     # Fixtures that need programs, and which, beyond the built-in shell ones
     "fixture_programs": {},
     # Pylint over the tests; empty uses the rcfile shipped with the plugin
@@ -117,7 +126,7 @@ BASELINE_RULES = LIBRARY_RULES + ("pylint-source",)
 # Settings taken as they are, lists as tuples
 KEPT_SETTINGS = (
     "suites", "integration_suites", "integration_marker", "source_extensions", "max_lines", "min_test_files",
-    "js_test_patterns", "lua_test_patterns", "library_rules", "signature_packages", "block_network", "doc_style",
+    "js_test_patterns", "lua_test_patterns", "cpp_test_patterns", "clang_format", "library_rules", "signature_packages", "block_network", "doc_style",
     "doc_max_lines", "standards", "max_function_lines", "max_nesting", "max_module_lines", "ruff", "ruff_format",
     "pylint_source", "require_tests", "check_coverage_config", "coverage_omit_allowed", "coverage_exclude_allowed")
 
@@ -142,10 +151,13 @@ class Settings:
     min_test_files: int
     js_test_patterns: tuple
     lua_test_patterns: tuple
+    cpp_test_patterns: tuple
     js_sources: tuple
     lua_sources: tuple
+    cpp_sources: tuple
     eslint_config: str
     luacheck_config: str
+    clang_format: str
     requirement_markers: tuple
     fixture_programs: dict
     pylint_rcfile: str
@@ -188,7 +200,7 @@ class Settings:
     # {language: file name patterns} for the standalone test files
     @property
     def script_test_patterns(self):
-        return {"javascript": self.js_test_patterns, "lua": self.lua_test_patterns}
+        return {"javascript": self.js_test_patterns, "lua": self.lua_test_patterns, "cpp": self.cpp_test_patterns}
 
     # The data directories, which no rule reads
     @property
@@ -252,8 +264,8 @@ def check_library_settings(values):
 # Settings that name paths, made absolute against repo_root; an empty single
 # path stays empty, meaning the default
 PATH_SETTINGS = (
-    "library_targets", "wrapper_modules", "command_paths", "js_sources", "lua_sources", "require_tests_for",
-    "tests_not_required")
+    "library_targets", "wrapper_modules", "command_paths", "js_sources", "lua_sources", "cpp_sources",
+    "require_tests_for", "tests_not_required")
 FILE_SETTINGS = ("pylint_rcfile", "eslint_config", "luacheck_config", "pylint_source_rcfile")
 
 

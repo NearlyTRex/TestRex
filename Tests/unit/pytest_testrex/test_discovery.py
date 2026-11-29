@@ -188,4 +188,75 @@ def test_lua_methods_are_named_with_a_dot():
     ("assert", True), ("assert.strictEqual", True), ("t.assert.ok", True), ("self.assertEqual", True),
     ("expect", True), ("expected.value", False), ("greet", False)])
 def test_assertions_are_named_assert_or_expect(name, expected):
-    assert discovery.is_assertion_name(name) is expected
+    assert discovery.is_assertion_name(name, JAVASCRIPT) is expected
+
+###########################################################
+# GoogleTest files
+###########################################################
+
+CPP = discovery.SCRIPT_LANGUAGES["cpp"]
+
+CPP_TESTS = """
+#include <gtest/gtest.h>
+
+namespace {
+
+void ExpectSame(int a, int b) { EXPECT_EQ(a, b) << "differs"; }
+const int &Pick();
+int Plain() { return 1; }
+
+class Loaded : public ::testing::Test {
+protected:
+    void CheckLoaded() const { ASSERT_TRUE(loaded_); }
+    bool loaded_ = true;
+};
+
+TEST(Manager, Loads) { ExpectSame(Plain(), 1); }
+
+TEST_F(Loaded, Calls) {
+    auto check = [](int v) { EXPECT_GT(v, 0); };
+    check(1);
+}
+
+TEST_P(Loaded, Param) { CheckLoaded(); }
+
+TYPED_TEST(Typed, Fails) { FAIL() << "never"; }
+
+INSTANTIATE_TEST_SUITE_P(All, Loaded, testing::Values(1));
+
+} // namespace
+"""
+
+
+def test_cpp_tests_are_the_test_macro_definitions_with_their_bodies():
+    tests = discovery.script_tests(parsers.parse("cpp", CPP_TESTS), CPP)
+
+    assert [label for label, _ in tests] == [
+        "Manager.Loads (line 16)", "Loaded.Calls (line 18)", "Loaded.Param (line 23)", "Typed.Fails (line 25)"]
+    assert {body.type for _, body in tests} == {"compound_statement"}
+
+
+def test_cpp_checkers_are_functions_methods_and_lambdas_that_expect_or_assert():
+    assert discovery.script_checkers(parsers.parse("cpp", CPP_TESTS), CPP) == {"ExpectSame", "CheckLoaded", "check"}
+
+
+def test_cpp_functions_are_named_without_their_qualifiers_and_test_macros_are_not_functions():
+    tree = parsers.parse("cpp", "int fyleria::Manager::Count() { return 1; }\nconst int &Ref() { return Count(); }\n"
+                                "int *Make() { return nullptr; }\n"
+                                "TEST(A, B) { EXPECT_TRUE(1); }\n")
+
+    assert [name for name, _ in discovery.script_functions(tree, CPP)] == ["Count", "Ref", "Make"]
+
+
+def test_a_cpp_definition_without_a_function_declarator_has_no_name():
+    tree = parsers.parse("cpp", "struct Point { int x; } point;\n")
+
+    assert [node for node in discovery.descendants(tree) if node.type == "function_definition"] == []
+    assert discovery.definition_name(tree) is None
+
+
+@pytest.mark.parametrize("name, expected", [
+    ("EXPECT_EQ", True), ("ASSERT_THAT", True), ("EXPECT_CALL(mock,Read()).WillOnce", True), ("FAIL", True),
+    ("ADD_FAILURE", True), ("assert", False), ("SUCCEED", False), ("manager.Load", False)])
+def test_cpp_assertions_are_googletest_expectations_and_failures(name, expected):
+    assert discovery.is_assertion_name(name, CPP) is expected

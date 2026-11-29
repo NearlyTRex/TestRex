@@ -19,8 +19,8 @@ from pytest_testrex.settings import LIBRARY_RULES
 # A sample repository is written with pytester and the suite run over it the
 # way a repository runs it. A clean one passes every rule; a broken one fails
 # every rule at least once, so no rule is wired up in a way that cannot fail.
-# eslint, luacheck and ruff are faked here, failing a file that holds UNUSED;
-# the integration suite runs eslint and luacheck for real.
+# eslint, luacheck, clang-format and ruff are faked here, failing a file that
+# holds UNUSED; the integration suite runs eslint, luacheck and clang-format for real.
 ###########################################################
 
 META = "from pytest_testrex import suite\n\n\nclass TestRex(suite.TestRex):\n    pass\n"
@@ -42,6 +42,7 @@ CLEAN_SETTINGS = """
     require_tests_for = ["lib"]
     js_sources = ["lib"]
     lua_sources = ["lib/greet.lua"]
+    cpp_sources = ["lib"]
     standards = [
         "no-print", "no-exit", "mutable-defaults", "bare-except", "silent-except", "import-time-io",
         "no-narration", "commented-out-code", "blanket-suppression", "long-functions", "long-modules",
@@ -91,6 +92,21 @@ CLEAN_FILES = {
     "pkg/big.py": "",
     "lib/greet.js": "exports.greet = (name) => `hello ${name}`;\n",
     "lib/greet.lua": "return { greet = function(name) return 'hello ' .. name end }\n",
+    "lib/greet.h": "int Greet(int name);\n",
+    "lib/greet.cpp": "int Greet(int name) { return name + 1; }\n",
+    "Tests/unit/lib/greet.test.cpp": """
+        #include "lib/greet.h"
+        #include <gtest/gtest.h>
+
+        TEST(Greet, AddsOne) { EXPECT_EQ(Greet(1), 2); }
+
+        TEST(Greet, SkipsWithAReason) {
+            if (Greet(0) != 1) {
+                GTEST_SKIP() << "shows the reason";
+            }
+            EXPECT_EQ(Greet(0), 1);
+        }
+        """,
     "Tests/integration/lib/greet.test.js": """
         const test = require("node:test");
         const assert = require("node:assert");
@@ -379,6 +395,7 @@ BROKEN_FILES = {
     "Tests/unit/web/empty.test.js": "const UNUSED = 1;\n",
     "Tests/unit/web/greet.test.js": "test('only calls', () => { greet(); });\n",
     "Tests/unit/web/greet_spec.lua": "local UNUSED = 1\nit('only calls', function() greet() end)\n",
+    "Tests/unit/web/greet.test.cpp": "int UNUSED = 1; // LCOV_EXCL_LINE\nTEST(DISABLED_Greet, Off) { Greet(); }\n",
 }
 
 
@@ -397,7 +414,7 @@ def fake_ruff(repo_root, check_format):
     return [fake_lint(glob.glob(os.path.join(repo_root, "**", "*.py"), recursive = True))]
 
 
-# eslint, luacheck and ruff installed and faked, for a run in this process
+# eslint, luacheck, clang-format and ruff installed and faked, for a run in this process
 @pytest.fixture
 def linters(monkeypatch):
     monkeypatch.setattr(lint, "installed", lambda program: True)
@@ -405,6 +422,7 @@ def linters(monkeypatch):
     monkeypatch.setattr(lint, "run_ruff", fake_ruff)
     monkeypatch.setattr(lint, "run_eslint", lambda repo_root, configured, files: fake_lint(files))
     monkeypatch.setattr(lint, "run_luacheck", lambda repo_root, configured, tests, sources: [fake_lint(tests), fake_lint(sources)])
+    monkeypatch.setattr(lint, "run_clang_format", lambda repo_root, program, files: fake_lint(files))
 
 
 def write_repository(pytester, settings, files):
@@ -530,7 +548,8 @@ def test_script_rules_skip_without_their_linters(pytester, monkeypatch):
     reasons = {report.longrepr[2] for report in skipped}
 
     assert reasons == {
-        "Skipped: eslint not installed", "Skipped: luacheck not installed", "Skipped: ruff not installed"}
+        "Skipped: eslint not installed", "Skipped: luacheck not installed", "Skipped: clang-format not installed",
+        "Skipped: ruff not installed"}
 
 
 @pytest.mark.usefixtures("linters")
@@ -543,15 +562,18 @@ def test_script_rules_skip_without_the_grammar(pytester, monkeypatch):
 
     _, skipped, _ = run_the_suite(pytester).listoutcomes()
 
+    script_rules = ("test_every_script_test_file_holds_at_least_one_test", "test_every_script_test_checks_something")
+    cpp_rules = script_rules + ("test_a_cpp_test_is_neither_disabled_nor_skipped_without_a_reason",)
     assert {report.nodeid.split("::")[-1] for report in skipped} == {
         f"{rule}[{os.path.join('integration', 'lib', name)}]" for name in ("greet.test.js", "greet_spec.lua")
-        for rule in ("test_every_script_test_file_holds_at_least_one_test", "test_every_script_test_checks_something")}
+        for rule in script_rules} | {f"{rule}[{os.path.join('unit', 'lib', 'greet.test.cpp')}]" for rule in cpp_rules}
     assert {report.longrepr[2] for report in skipped} == {
-        "Skipped: reading javascript needs its grammar", "Skipped: reading lua needs its grammar"}
+        "Skipped: reading javascript needs its grammar", "Skipped: reading lua needs its grammar",
+        "Skipped: reading cpp needs its grammar"}
 
 
 @pytest.mark.parametrize("argument", [
     "test_file", "python_file", "integration_file", "unit_file", "split_package", "mirror_directory",
-    "script_test_file", "source_module"])
+    "script_test_file", "cpp_test_file", "runnable_test_file", "source_module"])
 def test_every_parametrized_argument_is_used_by_a_rule(argument):
     assert any(argument in inspect.signature(member).parameters for _, member in inspect.getmembers(suite.TestRex, inspect.isfunction))

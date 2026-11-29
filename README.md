@@ -11,7 +11,7 @@ A pytest plugin that holds a test suite to one layout and one standard of test q
 My repos share one way of laying out and writing tests. This plugin carries the rules, so a repo
 gets them, and every fix to them, through one dependency bump instead of a copied meta suite.
 
-It does seven things:
+It does eight things:
 
 - **The meta suite.** Around forty rules that read every test file and fail on tests that cannot
   fail, files in the wrong place, duplicated definitions and helpers, undeclared programs, tests
@@ -29,6 +29,8 @@ It does seven things:
   disposable machine to run setup scripts in as root without touching the real one.
 - **JavaScript and Lua.** Coverage for the JS and Lua the tests run, `*.test.js` and `*_spec.lua`
   files collected as tests, and the quality rules, eslint and luacheck held over them.
+- **C++.** GoogleTest files held to the same test quality rules and to clang-format, and a coverage
+  gate over the lcov tracefile the build exports, so a compiled codebase is held to the same bar.
 - **Library standards.** Documentation and coding-standard rules for the repository's own code,
   each adopted with a baseline count that may only fall, so a codebase moves towards them a fix at
   a time.
@@ -107,6 +109,7 @@ mirrors the source, two suites can hold files with the same basename, so run pyt
 | Signatures | an override in `signature_packages` renames, drops, reorders or changes the default of a parameter of the method it overrides |
 | Pylint | pylint reports anything in the tests, with the shipped rcfile or `pylint_rcfile`; the library breaks a `library_rules` rule; pylint reports more in the library than the `pylint-source` baseline allows |
 | Ruff | `ruff check` reports anything in the repository, or `ruff format --check` would change a file when `ruff_format` is on |
+| C++ | a `*.test.cpp` or `*_test.cpp` file holds no `TEST`, has a test that makes no `EXPECT_`/`ASSERT_` check, `FAIL` or `ADD_FAILURE` (directly or through a function or lambda in the file), mirrors no source, is a `DISABLED_` test or calls `GTEST_SKIP()` without streaming a reason; clang-format would change it or a file in `cpp_sources`; an `LCOV_EXCL` or `GCOVR_EXCL` marker raises the figure without a test |
 | JavaScript and Lua | a `*.test.js` or `*_spec.lua` file holds no `test`/`it`, has a test that makes no `assert`/`expect` call (directly or through a function in the file), mirrors no `<name>.js` or `<name>.lua`, or sits outside `integration_suites`; eslint or luacheck reports anything in those files or in `js_sources`/`lua_sources` |
 
 A check counts as an `assert`, a mock's `assert_*`, `pytest.fail`, a `pytest.raises` or
@@ -313,6 +316,38 @@ and `lua_sources`, each as a meta-suite rule that skips when the linter is not i
 - **luacheck config.** It uses `luacheck_config`, else the repository's `.luacheckrc`, else
   `--std max`, with busted's globals in test files.
 
+## C++
+
+The build compiles and runs the C++ tests; TestRex reads them, and gates the coverage the build
+measured. The `cpp` extra installs the parser (`pip install "pytest-testrex[cpp]"`).
+
+**Tests.** Under the suites, files matching `cpp_test_patterns` are GoogleTest files. They mirror
+the source they test, `src/battle/Turn.cpp` → `Tests/unit/src/battle/Turn.test.cpp`,
+and every C++ source under `library_targets` or `require_tests_for` needs one. A test is a `TEST`,
+`TEST_F`, `TEST_P`, `TYPED_TEST` or `TYPED_TEST_P` definition. Unlike JavaScript and Lua, nothing
+here runs them: they belong to the build's own test programs, so they live in a unit suite.
+
+**Coverage.** The build runs its instrumented tests and exports what they reached as an lcov
+tracefile; with clang:
+
+```bash
+llvm-profdata merge -sparse coverage/*.profraw -o coverage/merged.profdata
+llvm-cov export -format=lcov -instr-profile=coverage/merged.profdata build/battle_tests \
+    -object build/character_tests > coverage/coverage.lcov
+pytest --cpp-cov-lcov coverage/coverage.lcov --cpp-cov-source src --cpp-cov-branch \
+       --cpp-cov-fail-under 100 --cpp-cov-exclude 'src/platform/sdl/*'
+```
+
+Each line and each function counts once, and with `--cpp-cov-branch` each arm of each branch. The
+other options mirror the shell ones: `--cpp-cov-source`, `-exclude`, `-report` and `-fail-under`;
+`--cpp-cov-lcov` may be given more than once, and the counts add up. An implementation file under
+the sources that the tracefile does not hold was built into no test program, and fails the run
+rather than vanishing from the report; a header appears when code in it ran.
+
+**Format.** clang-format, `clang_format` naming which one to match the compiler, checks the test
+files and `cpp_sources` against the repository's `.clang-format` without changing them.
+clang-tidy needs the build's compilation database, so it stays a build step.
+
 ## Settings
 
 Every path is relative to the directory holding `pyproject.toml`. A setting the plugin doesn't know,
@@ -326,14 +361,17 @@ or one of the wrong type, stops the run.
 | `integration_marker` | `"integration"` | The marker every integration file, and no unit file, sets on the whole module; the plugin registers it and puts it on standalone script tests; `""` turns the rule off |
 | `meta_dirs` | `["unit/meta"]` | Directories that mirror nothing on purpose |
 | `data_dirs` | `[]` | Directories under `tests_dir` holding data, never read as tests |
-| `source_extensions` | `[".py", ".sh", ".js", ".mjs", ".cjs", ".lua"]` | What a split `test_<name>/` package may cover besides a directory |
+| `source_extensions` | `[".py", ".sh", ".js", ".mjs", ".cjs", ".lua", ".cpp", ".cc", ".cxx"]` | What a split `test_<name>/` package may cover besides a directory |
 | `max_lines` | `900` | The longest a test file may be |
 | `min_test_files` | `1` | Fewer test files means discovery is looking in the wrong place |
 | `requirement_markers` | `["requires_binary"]` | Markers that declare a needed program; any beyond `requires_binary` need a hook |
 | `fixture_programs` | `{}` | `{fixture: [programs]}` a test using the fixture must declare, beyond `shell_sandbox`, `shell_traced_env`, `js_traced_env` and `lua_traced_env`; `"a\|b"` is met by declaring either |
 | `js_test_patterns` | `["*.test.js", "*.test.mjs", "*.test.cjs"]` | JavaScript test files run by `node --test`; `[]` turns them off |
 | `lua_test_patterns` | `["*_spec.lua"]` | Lua test files run by `busted`; `[]` turns them off |
+| `cpp_test_patterns` | `["*.test.cpp", "*_test.cpp"]` | GoogleTest files, which the build runs and the rules read; `[]` turns them off |
 | `js_sources`, `lua_sources` | `[]` | Files or directories eslint and luacheck also lint |
+| `cpp_sources` | `[]` | Files or directories clang-format also checks |
+| `clang_format` | `"clang-format"` | The clang-format to run, such as `clang-format-23` |
 | `eslint_config`, `luacheck_config` | `""` | Lint config; empty uses the repository's own, else the shipped default |
 | `pylint_rcfile` | the shipped one | Pylint config for the tests |
 | `library_targets` | `[]` | Library paths held to `library_rules` |
@@ -371,8 +409,9 @@ pytest -q
 
 The sandbox tests need unprivileged user namespaces and skip without them. The JavaScript tests
 need node and eslint, and the Lua ones lua (any of 5.1 to 5.4, or luajit), busted and luacheck
-(`apt install nodejs eslint lua5.4 luajit lua-busted lua-check`); each skips without its
-program. The shell coverage tests need bash, and its cross-check against a real parser needs
+(`apt install nodejs eslint lua5.4 luajit lua-busted lua-check`), and the C++ ones clang++,
+llvm-profdata, llvm-cov and clang-format (`apt install clang llvm clang-format`); each skips
+without its program. The shell coverage tests need bash, and its cross-check against a real parser needs
 `shfmt`, which `shfmt-py` puts next to the venv's Python. To check any script's statements against shfmt:
 
 ```bash

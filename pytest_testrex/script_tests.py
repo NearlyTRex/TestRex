@@ -50,12 +50,14 @@ def run_script(runner, path, cwd):
     return subprocess.run([*runner, path], cwd = cwd, capture_output = True, text = True, check = False)
 
 
-# The language of a file pytest offers, when it is a standalone test file under a suite
+# The language of a file pytest offers, when it is a standalone test file under
+# a suite that a runner here runs; the build runs a C++ one
 def language_of(path, settings):
     inside = any(path.startswith(suite + os.sep) for suite in settings.suite_dirs)
     if not inside or is_ignored(os.path.dirname(path), settings.ignored_dirs):
         return None
-    return script_language(os.path.basename(path), settings.script_test_patterns)
+    language = script_language(os.path.basename(path), settings.script_test_patterns)
+    return language if language is not None and SCRIPT_LANGUAGES[language].runner else None
 
 
 def pytest_collect_file(file_path, parent):

@@ -167,19 +167,22 @@ def checker_names(path, tests_dir, seen = frozenset()):
     return local_checkers(tree, frozenset(imported)) | frozenset(imported)
 
 ###########################################################
-# Standalone JavaScript and Lua tests
+# Standalone JavaScript, Lua and C++ tests
 #
 # A *.test.js file runs under node --test and a *_spec.lua under busted, each
-# collected as one pytest item. The rules read them with tree-sitter: a test
-# is a test(...) or it(...) call, and its callback checks something when it
-# calls assert, assert.x, t.assert.x or expect, or a function in the file
-# that does.
+# collected as one pytest item. A GoogleTest file, *.test.cpp or *_test.cpp,
+# is compiled and run by the repository's build, so it is read and never run
+# here. The rules read them with tree-sitter: a test is a test(...) or it(...)
+# call, or a TEST(Suite, Name) { ... } definition, and it checks something
+# when it calls assert, assert.x, t.assert.x or expect, an EXPECT_ or ASSERT_
+# macro, FAIL or ADD_FAILURE, or a function in the file that does.
 ###########################################################
 
 # What running and reading one language's test files takes
 @dataclasses.dataclass(frozen = True)
 class ScriptLanguage:
-    # The program and arguments that run one test file
+    # The program and arguments that run one test file; empty for a language
+    # the repository's build runs
     runner: tuple
     # Extensions of the sources its tests mirror and its linter reads
     extensions: tuple
@@ -190,6 +193,12 @@ class ScriptLanguage:
     call_type: str
     callee_field: str
     function_types: frozenset
+    # Macros whose definition is a test, as GoogleTest's TEST(Suite, Name) { ... }
+    test_macros: frozenset = frozenset()
+    # Prefixes and names of the callees that check something; without them, the
+    # assert and expect names of JavaScript and Lua
+    check_prefixes: tuple = ()
+    check_names: frozenset = frozenset()
 
 
 SCRIPT_LANGUAGES = {
@@ -210,11 +219,25 @@ SCRIPT_LANGUAGES = {
         call_type = "function_call",
         callee_field = "name",
         function_types = frozenset({"function_definition"})),
+    "cpp": ScriptLanguage(
+        runner = (),
+        extensions = (".cpp", ".cc", ".cxx", ".h", ".hpp"),
+        test_callees = frozenset(),
+        subtest_suffix = "",
+        call_type = "call_expression",
+        callee_field = "function",
+        function_types = frozenset({"lambda_expression"}),
+        test_macros = frozenset({"TEST", "TEST_F", "TEST_P", "TYPED_TEST", "TYPED_TEST_P"}),
+        check_prefixes = ("EXPECT_", "ASSERT_"),
+        check_names = frozenset({"FAIL", "ADD_FAILURE", "ADD_FAILURE_AT", "GTEST_FAIL", "GTEST_FAIL_AT"})),
 }
 
-# The grammars' names for a declared function and for a name bound to a value
+# The grammars' names for a declared function, for a name bound to a value, and
+# for the declarators C++ wraps a function's name in
 DECLARATION_TYPES = ("function_declaration",)
-BINDING_TYPES = ("variable_declarator", "assignment_statement")
+BINDING_TYPES = ("variable_declarator", "assignment_statement", "init_declarator")
+CPP_DEFINITION = "function_definition"
+CPP_FUNCTION_DECLARATOR = "function_declarator"
 
 
 # The language whose test file patterns a file name matches, or None
@@ -260,8 +283,11 @@ def calls_in(root, syntax):
     return [node for node in descendants(root) if node.type == syntax.call_type]
 
 
-# Whether a callee name is an assertion: assert, assert.x, t.assert.x, expect
-def is_assertion_name(name):
+# Whether a callee name is an assertion: one of the language's check names or
+# prefixes, or else assert, assert.x, t.assert.x or expect
+def is_assertion_name(name, syntax):
+    if syntax.check_prefixes:
+        return name.startswith(syntax.check_prefixes) or name in syntax.check_names
     parts = name.split(".")
     return parts[0] == "expect" or any(part.startswith("assert") for part in parts)
 
@@ -272,14 +298,36 @@ def is_test_call(call, syntax):
     return name in syntax.test_callees or bool(syntax.subtest_suffix) and name.endswith(syntax.subtest_suffix)
 
 
+# The function declarator of a C++ definition, under any pointer or reference
+# declarators; a reference declarator holds its declarator without naming the field
+def function_declarator(definition):
+    node = definition.child_by_field_name("declarator")
+    while node is not None and node.type != CPP_FUNCTION_DECLARATOR:
+        inner = node.child_by_field_name("declarator")
+        node = inner if inner is not None else next(iter(node.named_children[-1:]), None)
+    return node
+
+
+# The name a C++ definition gives its function, the last part of a qualified one, or None
+def definition_name(definition):
+    declarator = function_declarator(definition)
+    if declarator is None:
+        return None
+    return declarator.child_by_field_name("declarator").text.decode().replace(":", ".").split(".")[-1]
+
+
 # (name, function) when a node declares a function or binds one to a name, else None
 def named_function(node, syntax):
     if node.type in DECLARATION_TYPES:
         return node.child_by_field_name("name").text.decode().replace(":", "."), node
+    if node.type == CPP_DEFINITION:
+        name = definition_name(node)
+        return None if name is None or name in syntax.test_macros else (name, node)
     if node.type not in BINDING_TYPES:
         return None
     # Lua's a, b = f, g gives its first name and value
-    name, value = node.child_by_field_name("name"), node.child_by_field_name("value")
+    name = node.child_by_field_name("name") or node.child_by_field_name("declarator")
+    value = node.child_by_field_name("value")
     if name is None or value is None or value.type not in syntax.function_types:
         return None
     return name.text.decode(), value
@@ -292,7 +340,8 @@ def script_functions(root, syntax):
 
 # Whether a function or callback makes a check, directly or through a checker
 def makes_check(function, syntax, checkers):
-    return any(is_assertion_name(name) or name in checkers for name in (callee_name(call, syntax) for call in calls_in(function, syntax)))
+    return any(is_assertion_name(name, syntax) or name in checkers
+               for name in (callee_name(call, syntax) for call in calls_in(function, syntax)))
 
 
 # Names of the functions in the file that make checks, directly or through one another
@@ -306,8 +355,23 @@ def script_checkers(root, syntax):
         checkers |= found
 
 
-# (label, callback or None) for each test call: the name as written and the line
+# (label, body) for each test macro definition: Suite.Name and the line
+def macro_tests(root, syntax):
+    found = []
+    for node in descendants(root):
+        declarator = function_declarator(node) if node.type == CPP_DEFINITION else None
+        if declarator is None or declarator.child_by_field_name("declarator").text.decode() not in syntax.test_macros:
+            continue
+        names = [child.text.decode() for child in declarator.child_by_field_name("parameters").named_children]
+        found.append(("%s (line %d)" % (".".join(names), node.start_point[0] + 1), node.child_by_field_name("body")))
+    return found
+
+
+# (label, callback or None) for each test call: the name as written and the
+# line; for a language whose tests are macro definitions, each definition
 def script_tests(root, syntax):
+    if syntax.test_macros:
+        return macro_tests(root, syntax)
     found = []
     for call in calls_in(root, syntax):
         if is_test_call(call, syntax):

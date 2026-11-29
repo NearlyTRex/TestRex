@@ -66,18 +66,22 @@ def test_fixture_programs_add_to_the_shell_ones(tmp_path):
 def test_script_test_settings_default_to_node_and_busted_names_and_shipped_linter_configs(tmp_path):
     loaded = settings.from_table({}, str(tmp_path))
 
-    assert loaded.script_test_patterns == {"javascript": ("*.test.js", "*.test.mjs", "*.test.cjs"), "lua": ("*_spec.lua",)}
+    assert loaded.script_test_patterns == {
+        "javascript": ("*.test.js", "*.test.mjs", "*.test.cjs"), "lua": ("*_spec.lua",), "cpp": ("*.test.cpp", "*_test.cpp")}
     assert (loaded.js_sources, loaded.lua_sources, loaded.eslint_config, loaded.luacheck_config) == ((), (), "", "")
-    assert {".js", ".mjs", ".cjs", ".lua"} <= set(loaded.source_extensions)
+    assert (loaded.cpp_sources, loaded.clang_format) == ((), "clang-format")
+    assert {".js", ".mjs", ".cjs", ".lua", ".cpp", ".cc", ".cxx"} <= set(loaded.source_extensions)
 
 
 def test_script_test_settings_are_kept_with_paths_made_absolute(tmp_path):
     loaded = settings.from_table({
         "js_test_patterns": [], "lua_test_patterns": ["test_*.lua"], "js_sources": ["web"], "lua_sources": ["lua"],
-        "eslint_config": "eslint.config.mjs", "luacheck_config": "lint/luacheckrc"}, str(tmp_path))
+        "eslint_config": "eslint.config.mjs", "luacheck_config": "lint/luacheckrc", "cpp_test_patterns": ["*Test.cpp"],
+        "cpp_sources": ["Project"], "clang_format": "clang-format-23"}, str(tmp_path))
 
-    assert loaded.script_test_patterns == {"javascript": (), "lua": ("test_*.lua",)}
+    assert loaded.script_test_patterns == {"javascript": (), "lua": ("test_*.lua",), "cpp": ("*Test.cpp",)}
     assert (loaded.js_sources, loaded.lua_sources) == ((str(tmp_path / "web"),), (str(tmp_path / "lua"),))
+    assert (loaded.cpp_sources, loaded.clang_format) == ((str(tmp_path / "Project"),), "clang-format-23")
     assert loaded.eslint_config == str(tmp_path / "eslint.config.mjs")
     assert loaded.luacheck_config == str(tmp_path / "lint" / "luacheckrc")
 

@@ -59,3 +59,24 @@ def test_luacheck_allows_busted_globals_in_tests_but_not_in_sources(write_file, 
     assert clean.returncode == 0, clean.stdout
     assert dirty.returncode != 0
     assert "W113" in dirty.stdout
+
+###########################################################
+# clang-format, run for real under the repository's .clang-format
+###########################################################
+
+CLANG_FORMAT = "BasedOnStyle: LLVM\nIndentWidth: 4\n"
+FORMATTED = "int Pick(bool flag) {\n    if (flag) {\n        return 1;\n    }\n    return 2;\n}\n"
+
+
+@pytest.mark.requires_binary("clang-format")
+def test_clang_format_passes_a_formatted_file_and_names_one_it_would_change(write_file, tmp_path):
+    write_file(".clang-format", CLANG_FORMAT)
+    clean = write_file("src/pick.cpp", FORMATTED)
+    dirty = write_file("Tests/unit/src/pick.test.cpp", "int  Pick( bool flag ){return flag?1:2;}\n")
+
+    passed = lint.run_clang_format(str(tmp_path), "clang-format", [str(clean)])
+    failed = lint.run_clang_format(str(tmp_path), "clang-format", [str(clean), str(dirty)])
+
+    assert passed.returncode == 0, passed.stderr
+    assert failed.returncode != 0
+    assert "pick.test.cpp" in failed.stderr and "src/pick.cpp" not in failed.stderr
