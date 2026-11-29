@@ -339,7 +339,9 @@ pytest --cpp-cov-lcov coverage/coverage.lcov --cpp-cov-source src --cpp-cov-bran
 ```
 
 Each line and each function counts once, and with `--cpp-cov-branch` each arm of each branch. The
-other options mirror the shell ones: `--cpp-cov-source`, `-exclude`, `-report` and `-fail-under`;
+instantiations of a template, which llvm-cov lists apart, are one function at their definition's
+line. The other options mirror the shell ones: `--cpp-cov-source`, `-exclude`, `-report` and
+`-fail-under`;
 `--cpp-cov-lcov` may be given more than once, and the counts add up. An implementation file under
 the sources that the tracefile does not hold, and that defines a function or a lambda, was built into
 no test program, and fails the run rather than vanishing from the report. One that defines neither,

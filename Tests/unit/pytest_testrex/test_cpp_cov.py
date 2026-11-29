@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from pytest_testrex import cpp_cov, parsers
+from pytest_testrex import cpp_cov, parsers, statement_coverage
 
 SOURCE = "int Pick(bool flag) {\n    if (flag) {\n        return 1;\n    }\n    return 2;\n}\nint Unused() { return 3; }\n"
 
@@ -77,6 +77,16 @@ def test_a_malformed_entry_is_refused_with_its_line(tmp_path, entry):
         cpp_cov.parse_tracefile(f"SF:a.cpp\n{entry}\nend_of_record\n", str(tmp_path))
 
 
+def test_a_tracefile_may_be_larger_than_a_source_but_not_without_limit(tmp_path, monkeypatch):
+    (tmp_path / "big.lcov").write_text("SF:a.cpp\nDA:1,1\nend_of_record\n", encoding="utf-8")
+    monkeypatch.setattr(statement_coverage, "MAX_SOURCE_BYTES", 10)
+
+    assert list(cpp_cov.read_tracefiles(["big.lcov"], str(tmp_path))) == [os.path.realpath(tmp_path / "a.cpp")]
+    monkeypatch.setattr(cpp_cov, "MAX_TRACEFILE_BYTES", 10)
+    with pytest.raises(cpp_cov.TracefileError, match="^larger than 10 bytes; not a tracefile$"):
+        cpp_cov.read_tracefiles(["big.lcov"], str(tmp_path))
+
+
 def test_reading_names_the_tracefile_it_cannot_read_or_parse(tmp_path):
     (tmp_path / "bad.lcov").write_text("SF:a.cpp\nDA:x\n", encoding="utf-8")
 
@@ -96,6 +106,15 @@ def test_lines_and_functions_are_measured_and_missed_ones_named_with_their_sourc
     assert results == {os.path.join("src", "pick.cpp"): {
         "statements": 8, "covered": 4, "missed": [(3, 3), (4, 4), (7, 7), (7, 7)],
         "missed_source": ["return 1;", "}", "int Unused() { return 3; }", "never called: int Unused() { return 3; }"]}}
+
+
+def test_the_instantiations_of_a_template_count_as_one_function_at_its_line():
+    record = cpp_cov.empty_record()
+    record["functions"] = {"_Z3LogIiEvT_": [5, 0], "_Z3LogIPKcEvT_": [5, 3], "_Z4Lostv": [9, 0]}
+
+    result = cpp_cov.measure_record(record, ["one"] * 9)
+
+    assert (result["statements"], result["covered"], result["missed"]) == (2, 1, [(9, 9)])
 
 
 def test_branch_mode_counts_each_arm(tmp_path):

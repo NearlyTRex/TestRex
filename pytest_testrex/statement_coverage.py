@@ -49,12 +49,14 @@ def is_excluded(name, patterns):
     return any(fnmatch.fnmatch(name, pattern) for pattern in patterns)
 
 
-def read_source(path, error=SourceError):
-    """The text of a source, refusing one too big to be one a person wrote."""
+def read_source(path, error=SourceError, limit=None, kind="a source to measure"):
+    """The text of a file, refusing one bigger than limit: by default, a source too big to be one a
+    person wrote."""
+    limit = MAX_SOURCE_BYTES if limit is None else limit
     with open(path, encoding="utf-8", errors="replace") as handle:
-        source = handle.read(MAX_SOURCE_BYTES + 1)
-    if len(source) > MAX_SOURCE_BYTES:
-        raise error(f"larger than {MAX_SOURCE_BYTES} bytes; not a source to measure")
+        source = handle.read(limit + 1)
+    if len(source) > limit:
+        raise error(f"larger than {limit} bytes; not {kind}")
     return source
 
 

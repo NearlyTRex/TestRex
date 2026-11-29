@@ -7,7 +7,8 @@ coverage as an lcov tracefile, such as llvm-cov export -format=lcov or lcov
 the sources named by --cpp-cov-source.
 
 A line, and a function, counts as run when the tracefile gives it a count above
-zero. With --cpp-cov-branch each arm of each branch counts too. An
+zero. Functions that start on the same line count as one, run when any of them
+ran: llvm-cov lists each instantiation of a template as a function of its own. With --cpp-cov-branch each arm of each branch counts too. An
 implementation file under the sources that the tracefile does not hold, and
 that defines a function, was built into no test program, and is an error
 rather than a file at 0%. One that defines none, holding only declarations,
@@ -46,6 +47,10 @@ HEADER_EXTENSIONS = (".h", ".hh", ".hpp", ".hxx", ".inl")
 
 # The syntax that puts code of its own in a source
 CODE_NODES = {"function_definition", "lambda_expression"}
+
+# A tracefile holds a line for every line of every source it covers, so a whole engine's runs past
+# the size of any one source; past this it is not one a build wrote
+MAX_TRACEFILE_BYTES = 256 * 1024 * 1024
 
 
 class TracefileError(statement_coverage.SourceError):
@@ -130,7 +135,7 @@ def read_tracefiles(paths, root):
     for path in paths:
         full = os.path.join(root, path)
         try:
-            text = statement_coverage.read_source(full, TracefileError)
+            text = statement_coverage.read_source(full, TracefileError, MAX_TRACEFILE_BYTES, "a tracefile")
         except OSError as error:
             raise TracefileError(f"{path}: cannot read the tracefile ({error.strerror})") from error
         try:
@@ -159,12 +164,21 @@ def describe_line(lines, line, prefix=""):
     return f"{prefix}line {line}"
 
 
+def function_lines(record):
+    """{line: called} for the functions a record names, counting those that start on one line once:
+    llvm-cov lists each instantiation of a template apart, at its definition's line."""
+    called = {}
+    for line, count in record["functions"].values():
+        called[line] = called.get(line, False) or count > 0
+    return called
+
+
 def measure_record(record, lines, branch=False):
     """Lines, functions and, with branch, branch arms run and missed in one source's record."""
+    functions = function_lines(record)
     missed = [(line, describe_line(lines, line)) for line, count in record["lines"].items() if count == 0]
-    missed += [(line, describe_line(lines, line, "never called: "))
-               for line, count in record["functions"].values() if count == 0]
-    total = len(record["lines"]) + len(record["functions"])
+    missed += [(line, describe_line(lines, line, "never called: ")) for line, called in functions.items() if not called]
+    total = len(record["lines"]) + len(functions)
     if branch:
         total += len(record["branches"])
         missed += [(line, describe_line(lines, line, f"branch {block}.{arm} not taken: "))
