@@ -4,9 +4,9 @@
 #
 #    pip-compile --allow-unsafe --generate-hashes --output-file=requirements-dev.txt --strip-extras requirements-dev.in
 #
-astroid==4.3.4 \
-    --hash=sha256:2bcd0d02648a443a4b818c952c3550091989daefac3c12d3b83b2289482e0818 \
-    --hash=sha256:d515a105722b72098bbe82d430d65e635f742b6cbac3bdfaf8b7c188b87c5e39
+astroid==4.4.1 \
+    --hash=sha256:0f15267ff8cc4b99161b46e610303f600d2b0525dc1ff06e9d0f1d725b38f4e8 \
+    --hash=sha256:952df3bf8027f232a88cbb723d76add49f3f1a6a6876052489154b835095c82b
     # via pylint
 dill==0.4.1 \
     --hash=sha256:1e1ce33e978ae97fcfcff5638477032b801c46c7c65cf717f95fbc2248f79a9d \
@@ -148,9 +148,9 @@ pygments==2.21.0 \
     --hash=sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9 \
     --hash=sha256:610ca751c9bc2492b38eb9a38a7fbc93edbbb2d7182edaf34e66ae493dee5c8c
     # via pytest
-pylint==4.1.5 \
-    --hash=sha256:37de19e5e6c853c832ca6e7a619cecf4ba595fd4e27a4bbc576e8f29a09dcd8d \
-    --hash=sha256:e6f1b42eefe7ac926ea0eb50f9528466610e6d77144a3e32357b992aa1adc6d5
+pylint==4.2.0 \
+    --hash=sha256:6549f5534b6236aaa0848657a049b1a87cf95613f2bc7927aeb8301f744307d2 \
+    --hash=sha256:a27a8965acb8192949c409a144dec02b59d33c274f9637be8aa0f01bc8a6aed5
     # via -r requirements-dev.in
 pytest==9.2.0 \
     --hash=sha256:07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588 \
@@ -176,13 +176,13 @@ ruff==0.17.6 \
     --hash=sha256:fb589e032806bb942e4fb526f30b80a1a64112147ed9f1d38cc3de2e255b6f45 \
     --hash=sha256:fd661702202a89c00a4c9d0339008805fa5876bfa1c57e165495c2e62230dfbf
     # via -r requirements-dev.in
-shfmt-py==4.2.0 \
-    --hash=sha256:566f46c036cb475ac84ac952d83122b67c9557418c24b04628c5782f9f57eccf \
-    --hash=sha256:7b7fa81b120fdccebbe60b9c3411ce1b549fa2828f2809e8fa5e231a9bac65dd \
-    --hash=sha256:867b55792952d4e4aa27a1b2d578e63b745a77e11b7742d2f6258ef123a9c8f2 \
-    --hash=sha256:aaf9e195c2e115309c32ef0d8d05b42afc4a23468b61230a09a8a4bdac95d027 \
-    --hash=sha256:cf7842d69e9f787ce97503c1280e65417f2c08014d594018dda245fcba96ff51 \
-    --hash=sha256:e615cfcfe3e184f59e3ac2574895542976995a46f7506b327c8af71ae02de84c
+shfmt-py==4.3.0 \
+    --hash=sha256:0063a02b1ed5f1cc895a1409d23dc868739fbd10446ed14525a16ffca450f58f \
+    --hash=sha256:030c3cb46b7ed3a03245b926d39b1bd481ae47e88596619c60708c0cf4fdcda8 \
+    --hash=sha256:7766b7e9dae52e535430d3a2fdd8ed2dbf396a780b3d7b180dbdbf9c9e83bbf8 \
+    --hash=sha256:a4b8d7f7deed0e20d06307662152a870334233fbcbe34c7886cc8ec99e98964d \
+    --hash=sha256:bba8946c770183492c994a5264d4f514e02b1d37b0d2e80fceb53341ac0e0813 \
+    --hash=sha256:eb113259137200951451be2cb09fb1d637f9c8dbfcb4465f685a608eefbab805
     # via -r requirements-dev.in
 tomlkit==0.15.2 \
     --hash=sha256:05562412163a3037b94497385fb7f9204c637bc605af7a48199e41cf2272f437 \
