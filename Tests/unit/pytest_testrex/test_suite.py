@@ -10,6 +10,7 @@ import pytest
 
 # Local imports
 from pytest_testrex import lint, suite
+from pytest_testrex.architecture import ARCHITECTURE_RULES
 from pytest_testrex.parsers import ParserMissing
 from pytest_testrex.settings import LIBRARY_RULES
 
@@ -48,6 +49,8 @@ CLEAN_SETTINGS = """
         "no-narration", "commented-out-code", "blanket-suppression", "long-functions", "long-modules",
         "import-cycles",
     ]
+    architecture_sources = ["pkg", "lib"]
+    layers = ["pkg/cli", "pkg | lib"]
     """
 
 CLEAN_FILES = {
@@ -194,6 +197,9 @@ BROKEN_SETTINGS = """
         "no-narration", "commented-out-code", "blanket-suppression", "long-functions", "long-modules",
         "import-cycles",
     ]
+    architecture_sources = ["pkg", "native", "nowhere"]
+    layers = ["native/ui", "native/core"]
+    max_dependencies = 1
     """
 
 BROKEN_MOD_TESTS = """
@@ -370,6 +376,9 @@ BROKEN_FILES = {
                             pass
         """,
     "pkg/orphan.py": "from pkg import mod\nVALUE = 1  # pragma: no cover\n",
+    "native/ui/view.h": '#include "native/core/log.h"\n#include "native/core/file.h"\n',
+    "native/core/log.h": '#include "native/ui/view.h"\n',
+    "native/core/file.h": "",
     "Tests/test_stray.py": "def test_stray():\n    assert len('a') == 1\n",
     "Tests/unit/meta/test_rex.py": META,
     "Tests/unit/pkg/test_mod.py": BROKEN_MOD_TESTS,
@@ -448,6 +457,12 @@ def library_rules_in(reports):
             if "::test_the_library_holds_to_the_rule[" in report.nodeid}
 
 
+# The architecture rules a run reports on
+def architecture_rules_in(reports):
+    return {report.nodeid.split("[")[-1].rstrip("]") for report in reports
+            if "::test_the_architecture_holds_to_the_rule[" in report.nodeid}
+
+
 def run_the_suite(pytester):
     return pytester.inline_run(os.path.join("Tests", "unit", "meta"), "-p", "no:cacheprovider")
 
@@ -462,6 +477,7 @@ def test_a_clean_repository_passes_every_rule(pytester):
     assert skipped == []
     assert rule_names(passed) == every_rule()
     assert library_rules_in(passed) == set(LIBRARY_RULES)
+    assert architecture_rules_in(passed) == set(ARCHITECTURE_RULES)
 
 
 @pytest.mark.usefixtures("linters")
@@ -472,6 +488,7 @@ def test_a_broken_repository_fails_every_rule(pytester):
 
     assert rule_names(failed) == every_rule()
     assert library_rules_in(failed) == set(LIBRARY_RULES)
+    assert architecture_rules_in(failed) == set(ARCHITECTURE_RULES)
 
 
 def test_unconfigured_checks_skip(pytester):
@@ -483,6 +500,7 @@ def test_unconfigured_checks_skip(pytester):
 
     assert "Skipped: no signature_packages in [tool.testrex]" in reasons
     assert "Skipped: no library_targets in [tool.testrex]" in reasons
+    assert "Skipped: no architecture_sources in [tool.testrex]" in reasons
 
 
 
@@ -574,6 +592,7 @@ def test_script_rules_skip_without_the_grammar(pytester, monkeypatch):
 
 @pytest.mark.parametrize("argument", [
     "test_file", "python_file", "integration_file", "unit_file", "split_package", "mirror_directory",
-    "script_test_file", "cpp_test_file", "runnable_test_file", "source_module"])
+    "script_test_file", "cpp_test_file", "runnable_test_file", "source_module", "library_rule",
+    "architecture_rule"])
 def test_every_parametrized_argument_is_used_by_a_rule(argument):
     assert any(argument in inspect.signature(member).parameters for _, member in inspect.getmembers(suite.TestRex, inspect.isfunction))

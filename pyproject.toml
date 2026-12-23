@@ -32,6 +32,11 @@ js = [
     "tree-sitter",
     "tree-sitter-javascript",
 ]
+# What the architecture rules read TypeScript with
+ts = [
+    "tree-sitter",
+    "tree-sitter-typescript",
+]
 # What the C++ test checks read GoogleTest files with
 cpp = [
     "tree-sitter",
@@ -106,6 +111,8 @@ standards = [
     "no-narration", "commented-out-code", "blanket-suppression", "long-functions", "long-modules",
     "import-cycles",
 ]
+# Held to its own architecture rules, with no baseline
+architecture_sources = ["pytest_testrex"]
 # The eslint config shipped for repositories without one; the integration
 # suite's eslint runs read it
 tests_not_required = ["pytest_testrex/eslint.config.mjs"]

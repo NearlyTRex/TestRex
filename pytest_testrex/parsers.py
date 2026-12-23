@@ -8,12 +8,14 @@ the extra that brings it.
 import functools
 import importlib
 
-# {language: (grammar module, the extra that installs it)}
+# {language: (grammar module, the extra that installs it, its function naming the language)}
 GRAMMARS = {
-    "bash": ("tree_sitter_bash", "shell"),
-    "cpp": ("tree_sitter_cpp", "cpp"),
-    "javascript": ("tree_sitter_javascript", "js"),
-    "lua": ("tree_sitter_lua", "lua"),
+    "bash": ("tree_sitter_bash", "shell", "language"),
+    "cpp": ("tree_sitter_cpp", "cpp", "language"),
+    "javascript": ("tree_sitter_javascript", "js", "language"),
+    "lua": ("tree_sitter_lua", "lua", "language"),
+    "typescript": ("tree_sitter_typescript", "ts", "language_typescript"),
+    "tsx": ("tree_sitter_typescript", "ts", "language_tsx"),
 }
 
 
@@ -24,7 +26,7 @@ class ParserMissing(Exception):
 @functools.lru_cache(maxsize=None)
 def get_parser(language):
     """The tree-sitter parser for a language, or ParserMissing saying how to install it."""
-    module_name, extra = GRAMMARS[language]
+    module_name, extra, language_function = GRAMMARS[language]
     try:
         grammar = importlib.import_module(module_name)
         tree_sitter = importlib.import_module("tree_sitter")
@@ -33,7 +35,7 @@ def get_parser(language):
             f"reading {language} needs {module_name.replace('_', '-')}; install it with: "
             f"pip install \"pytest-testrex[{extra}]\", or add tree-sitter and "
             f"{module_name.replace('_', '-')} to the hash-locked test requirements") from error
-    return tree_sitter.Parser(tree_sitter.Language(grammar.language()))
+    return tree_sitter.Parser(tree_sitter.Language(getattr(grammar, language_function)()))
 
 
 def first_error(node):

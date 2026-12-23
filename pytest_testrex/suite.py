@@ -8,7 +8,9 @@ import pytest
 
 # Local imports
 from pytest_testrex import (
-    coverage_policy, hygiene, layout, library, lint, practices, quality, requirements, signatures, standards)
+    architecture, branch, coverage_policy, hygiene, layout, library, lint, practices, quality, requirements, signatures,
+    standards)
+from pytest_testrex.architecture import ARCHITECTURE_RULES
 from pytest_testrex.discovery import (
     SCRIPT_LANGUAGES, checker_names, defines_tests, discover_python_files, discover_script_tests, parsed,
     parsed_script, script_language)
@@ -62,6 +64,7 @@ class Survey:
             found[argument] = (values, [self.relative(path) for path in values])
         found["source_module"] = (self.source_modules, list(self.source_modules))
         found["library_rule"] = (list(LIBRARY_RULES), list(LIBRARY_RULES))
+        found["architecture_rule"] = (list(ARCHITECTURE_RULES), list(ARCHITECTURE_RULES))
         return found
 
     # Every test file, Python or standalone
@@ -492,7 +495,34 @@ class TestRex:
         files = testrex_survey.library_files + (
             testrex_survey.all_files if library_rule in standards.TEST_STANDARDS else [])
         found = library.findings(settings, library_rule, files)
-        problem = library.ratchet(library_rule, found, settings.baseline.get(library_rule, 0))
+        problem = library.ratchet(library_rule, found, settings.baseline.get(library_rule, 0),
+                                  changed = branch.changed(settings.repo_root))
+
+        assert problem is None, problem
+
+    ###########################################################
+    # Architecture
+    #
+    # What may depend on what, across the languages, each rule held to its baseline count.
+    ###########################################################
+
+    def test_every_architecture_source_holds_code(self, testrex_survey):
+        settings = testrex_survey.settings
+        if not settings.architecture_sources:
+            pytest.skip("no architecture_sources in [tool.testrex]")
+        empty = architecture.empty_sources(settings)
+
+        assert empty == [], f"architecture_sources with no source file, so nothing there is checked: {empty}"
+
+    def test_the_architecture_holds_to_the_rule(self, architecture_rule, testrex_survey):
+        settings = testrex_survey.settings
+        off = architecture.why_off(settings, architecture_rule)
+        if off:
+            pytest.skip(off)
+        problem = library.ratchet(
+            architecture_rule, architecture.findings(settings, architecture_rule),
+            settings.baseline.get(architecture_rule, 0), architecture.FIXES[architecture_rule],
+            branch.changed(settings.repo_root))
 
         assert problem is None, problem
 
@@ -532,7 +562,8 @@ class TestRex:
             settings.source_rcfile, settings.repo_root, roots, "--recursive=y", *settings.library_targets)
         assert not result.returncode & lint.UNFINISHED, result.stdout + result.stderr
         problem = library.ratchet(
-            "pylint-source", lint.pylint_messages(result.stdout), settings.baseline.get("pylint-source", 0))
+            "pylint-source", lint.pylint_messages(result.stdout), settings.baseline.get("pylint-source", 0),
+            changed = branch.changed(settings.repo_root))
 
         assert problem is None, problem
 
