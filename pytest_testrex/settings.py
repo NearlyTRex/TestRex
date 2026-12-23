@@ -4,6 +4,7 @@ import os
 import tomllib
 
 # Local imports
+from pytest_testrex.architecture import ARCHITECTURE_RULES, layer_members
 from pytest_testrex.documentation import DOC_STYLES
 from pytest_testrex.standards import STANDARDS
 
@@ -100,6 +101,20 @@ DEFAULTS = {
     "max_function_lines": 40,
     "max_nesting": 3,
     "max_module_lines": 900,
+    # Directories or files, in any language the plugin reads, whose dependencies the
+    # architecture rules check; empty turns them off
+    "architecture_sources": [],
+    # {prefix: path} for JavaScript and TypeScript names a bundler or web server maps to
+    # files, such as "@/"; those in a tsconfig.json or jsconfig.json are found by themselves
+    "js_aliases": {},
+    # The layers, the top one first: paths from the repository root, "a | b" for several
+    # in one layer. Each may depend only on the layers below it
+    "layers": [],
+    # The most files one may depend on; and the most for a hub, a file more than
+    # hub_dependents others depend on
+    "max_dependencies": 20,
+    "hub_dependents": 20,
+    "max_hub_dependencies": 5,
     # Every module of library_targets, and of these further directories or
     # files, has tests mirroring it
     "require_tests": True,
@@ -119,8 +134,8 @@ DEFAULTS = {
 # The rules over library code, by the names baseline counts them under
 LIBRARY_RULES = ("documented", "doc-sections", "doc-length", "doc-paraphrase", "wrappers") + STANDARDS
 
-# Everything a baseline may count: the library rules, and pylint's messages over the library
-BASELINE_RULES = LIBRARY_RULES + ("pylint-source",)
+# Everything a baseline may count: the library and architecture rules, and pylint's messages over the library
+BASELINE_RULES = LIBRARY_RULES + ARCHITECTURE_RULES + ("pylint-source",)
 
 
 # Settings taken as they are, lists as tuples
@@ -128,7 +143,8 @@ KEPT_SETTINGS = (
     "suites", "integration_suites", "integration_marker", "source_extensions", "max_lines", "min_test_files",
     "js_test_patterns", "lua_test_patterns", "cpp_test_patterns", "clang_format", "library_rules", "signature_packages", "block_network", "doc_style",
     "doc_max_lines", "standards", "max_function_lines", "max_nesting", "max_module_lines", "ruff", "ruff_format",
-    "pylint_source", "require_tests", "check_coverage_config", "coverage_omit_allowed", "coverage_exclude_allowed")
+    "pylint_source", "require_tests", "check_coverage_config", "coverage_omit_allowed", "coverage_exclude_allowed",
+    "layers", "max_dependencies", "hub_dependents", "max_hub_dependencies")
 
 
 # A [tool.testrex] table that names or types a setting wrongly
@@ -179,6 +195,12 @@ class Settings:
     max_function_lines: int
     max_nesting: int
     max_module_lines: int
+    architecture_sources: tuple
+    js_aliases: dict
+    layers: tuple
+    max_dependencies: int
+    hub_dependents: int
+    max_hub_dependencies: int
     require_tests: bool
     require_tests_for: tuple
     tests_not_required: tuple
@@ -261,17 +283,29 @@ def check_library_settings(values):
         raise SettingsError("[tool.testrex] baseline counts must be whole numbers of findings: %s" % sorted(counts))
 
 
+# The architecture settings fit together: limits that can be met, and layers over some sources, each named once
+def check_architecture_settings(values):
+    if min(values["max_dependencies"], values["hub_dependents"], values["max_hub_dependencies"]) < 1:
+        raise SettingsError("[tool.testrex] max_dependencies, hub_dependents and max_hub_dependencies must be at least 1")
+    if values["layers"] and not values["architecture_sources"]:
+        raise SettingsError("[tool.testrex] layers needs architecture_sources, the code it holds to them")
+    names = [name for layer in layer_members(values["layers"]) for name in layer]
+    repeated = sorted({name for name in names if names.count(name) > 1})
+    if repeated or "" in names:
+        raise SettingsError("[tool.testrex] layers must name each path once, and no empty one: %s" % (repeated or names))
+
+
 # Settings that name paths, made absolute against repo_root; an empty single
 # path stays empty, meaning the default
 PATH_SETTINGS = (
     "library_targets", "wrapper_modules", "command_paths", "js_sources", "lua_sources", "cpp_sources",
-    "require_tests_for", "tests_not_required")
+    "require_tests_for", "tests_not_required", "architecture_sources")
 FILE_SETTINGS = ("pylint_rcfile", "eslint_config", "luacheck_config", "pylint_source_rcfile")
 
 
 # {setting: absolute path or paths} for the settings that name them
 def absolute_paths(values, repo_root):
-    found = {key: tuple(os.path.join(repo_root, path) for path in values[key]) for key in PATH_SETTINGS}
+    found = {key: tuple(os.path.normpath(os.path.join(repo_root, path)) for path in values[key]) for key in PATH_SETTINGS}
     found.update({key: os.path.join(repo_root, values[key]) if values[key] else "" for key in FILE_SETTINGS})
     return found
 
@@ -285,6 +319,7 @@ def from_table(table, repo_root):
     if unknown_suites:
         raise SettingsError("[tool.testrex] integration_suites names suites not in suites: %s" % unknown_suites)
     check_library_settings(values)
+    check_architecture_settings(values)
     markers = ["requires_binary"] + [name for name in values["requirement_markers"] if name != "requires_binary"]
     return Settings(
         repo_root = repo_root,
@@ -297,6 +332,7 @@ def from_table(table, repo_root):
         sealed_programs = frozenset(values["sealed_programs"]),
         wrappers = dict(values["wrappers"]),
         baseline = dict(values["baseline"]),
+        js_aliases = {prefix: os.path.join(repo_root, path) for prefix, path in values["js_aliases"].items()},
         **absolute_paths(values, repo_root),
         **{key: tuple(value) if isinstance(value, list) else value for key, value in values.items() if key in KEPT_SETTINGS})
 

@@ -5,7 +5,7 @@ import os
 import pytest
 
 # Local imports
-from pytest_testrex import library, settings
+from pytest_testrex import branch, library, settings
 
 
 def configured(tmp_path, **table):
@@ -115,6 +115,32 @@ def test_the_ratchet_holds_the_count_to_its_baseline():
     assert library.ratchet("no-print", ["a", "b"], 1) == "no-print: 2 finding(s), 1 allowed by the baseline\na\nb"
     assert library.ratchet("no-print", ["a"], 3) == (
         "no-print: 1 finding(s), fewer than the baseline of 3; lower [tool.testrex.baseline] no-print to 1 so they stay fixed")
+
+
+def test_the_ratchet_ends_with_how_to_fix_what_it_lists():
+    assert library.ratchet("layers", ["a"], 0, "To fix: move it.").splitlines()[1:] == ["a", "To fix: move it."]
+
+
+CHANGED = branch.Changed("origin/main", frozenset({"new.py"}))
+
+
+def test_findings_the_branch_may_have_made_are_listed_first_and_old_ones_counted():
+    found = ["old.py:1: a", "new.py:2: b", "old.py:3: c"]
+
+    assert library.ratchet("layers", found, 2, changed = CHANGED).splitlines()[1:] == [
+        "In files changed since origin/main, so look here first:", "new.py:2: b",
+        "... and 2 in files this branch did not change"]
+
+
+def test_every_finding_is_listed_when_none_are_allowed():
+    assert library.ratchet("layers", ["old.py:1: a", "new.py:2: b"], 0, changed = CHANGED).splitlines()[1:] == [
+        "In files changed since origin/main, so look here first:", "new.py:2: b", "In other files:", "old.py:1: a"]
+    assert library.ratchet("layers", ["new.py:2: b"], 0, changed = CHANGED).splitlines()[2:] == ["new.py:2: b"]
+
+
+def test_findings_only_in_unchanged_files_are_listed_as_they_are():
+    assert library.ratchet("layers", ["old.py:1: a", "old.py:2: b"], 1, changed = CHANGED).splitlines()[1:] == [
+        "old.py:1: a", "old.py:2: b"]
 
 
 def test_a_long_list_of_findings_is_cut_with_a_count(monkeypatch):

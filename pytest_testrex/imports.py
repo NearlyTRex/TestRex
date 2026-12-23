@@ -174,12 +174,12 @@ def cyclic_groups(graph):
 
 
 # One breadth-first round inside the group: the next frontier, and the module that imports
-# the start back when this round closes the loop
-def search_round(graph, members, frontier, came_from, start):
+# the goal when this round reaches it
+def search_round(graph, members, frontier, came_from, goal):
     following = []
     for node in frontier:
         for child in sorted(graph[node] & members):
-            if child == start:
+            if child == goal:
                 return following, node
             if child not in came_from:
                 came_from[child] = node
@@ -187,16 +187,21 @@ def search_round(graph, members, frontier, came_from, start):
     return following, None
 
 
-# The shortest loop from the first module of a group back to itself, staying inside the group
-def shortest_loop(graph, group):
-    start, members = group[0], set(group)
+# The shortest way from start to goal, both included, staying inside members, or None; from a
+# module to itself, the shortest loop through it
+def path_between(graph, members, start, goal):
     came_from = {start: None}
     frontier = [start]
     while frontier:
-        frontier, closing = search_round(graph, members, frontier, came_from, start)
+        frontier, closing = search_round(graph, members, frontier, came_from, goal)
         if closing is not None:
-            return path_from_start(came_from, closing) + [start]
-    return group
+            return path_from_start(came_from, closing) + [goal]
+    return None
+
+
+# The shortest loop from the first module of a group back to itself, staying inside the group
+def shortest_loop(graph, group):
+    return path_between(graph, set(group), group[0], group[0]) or group
 
 
 # The path a breadth-first search took from its start to a node

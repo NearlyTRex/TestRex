@@ -11,7 +11,7 @@ A pytest plugin that holds a test suite to one layout and one standard of test q
 My repos share one way of laying out and writing tests. This plugin carries the rules, so a repo
 gets them, and every fix to them, through one dependency bump instead of a copied meta suite.
 
-It does eight things:
+It does nine things:
 
 - **The meta suite.** Around forty rules that read every test file and fail on tests that cannot
   fail, files in the wrong place, duplicated definitions and helpers, undeclared programs, tests
@@ -34,6 +34,8 @@ It does eight things:
 - **Library standards.** Documentation and coding-standard rules for the repository's own code,
   each adopted with a baseline count that may only fall, so a codebase moves towards them a fix at
   a time.
+- **Architecture.** Dependency loops, layers and god modules, over Python, JavaScript, TypeScript,
+  Lua, C and C++ alike, with the same falling baselines.
 
 ## Setting up a repo
 
@@ -195,6 +197,52 @@ each rule counts its findings across the whole library and compares the count wi
 zero when it has none. More findings than the baseline fail, listing them. Fewer fail too, asking
 for the baseline to be lowered to the new count, so a fix stays fixed and the count only falls. The
 baseline is a number, not a list of excused places: a new finding anywhere is a failure.
+
+**Finding the new one.** In a clone that knows its main branch, a failure lists the findings in files
+the branch changed first, new and uncommitted ones included, and only counts the others when a
+baseline allows some. CI's shallow checkout doesn't know, and lists them all.
+
+## Architecture
+
+These rules read which file depends on which, from Python imports, JavaScript and TypeScript
+`import`, `export` and `require`, Lua `require`, and C and C++ `#include`. `architecture_sources`
+turns them on, naming the code they check:
+
+| Rule | Fails when |
+|---|---|
+| `file-cycles` | JavaScript, TypeScript, Lua, C or C++ files depend on each other around a loop; Python's loops are the `import-cycles` standard's |
+| `component-cycles` | components depend on each other around a loop, even where no two files do |
+| `layers` | a file depends on a layer above its own, or on another member of its own layer; a component is in no layer; a layer names a path that holds no source |
+| `god-modules` | a file depends on more than `max_dependencies` (20) others, or, being a hub that more than `hub_dependents` (20) depend on, on more than `max_hub_dependencies` (5) |
+
+A component is a directory directly under one of the sources, or a file there, a header and its
+source counting as one. `layers` lists them from the top down, by path from the repository root,
+with `|` between members of one layer. A deeper path gets a layer of its own, the longest match
+winning:
+
+```toml
+[tool.testrex]
+architecture_sources = ["src"]
+layers = ["src/main", "src/ui", "src/battle | src/shop", "src/util"]
+
+[tool.testrex.baseline]
+component-cycles = 12
+```
+
+- **Counting loops.** Every dependency inside a loop is a finding, so the count rises when another
+  component joins a tangle and falls with each dependency cut. Those made in fewest places are
+  listed first, as the cheapest to cut.
+- **Deferred imports.** A Python import inside a function still counts, so moving one there does
+  not hide a loop between components. One under `if TYPE_CHECKING:`, or a TypeScript `import type`,
+  does not.
+- **What resolves.** A C or C++ header is looked for beside its file, and, like a Lua module, under
+  each source and the directories above it. A name that is no file in the sources, such as a library
+  or a computed name, is not a dependency.
+- **JavaScript aliases.** `paths` and `baseUrl` come from the nearest `tsconfig.json` or
+  `jsconfig.json` and the ones it extends. `js_aliases` gives those only a bundler or a web server
+  knows, longest prefix first: `js_aliases = { "@/" = "src", "/lib/" = "public/lib" }`.
+- **Parsers.** JavaScript, TypeScript and Lua sources need the `js`, `ts` and `lua` extras; the rules
+  fail without them. C and C++ need none.
 
 ## Required programs
 
@@ -383,6 +431,11 @@ or one of the wrong type, stops the run.
 | `pylint_source` | `true` | Hold `library_targets` to pylint, against the `pylint-source` baseline |
 | `pylint_source_rcfile` | the shipped one | Pylint config for the library |
 | `ruff`, `ruff_format` | `true`, `false` | Hold the repository to `ruff check`, and to `ruff format --check` |
+| `architecture_sources` | `[]` | Files or directories, in any language, held to the architecture rules |
+| `js_aliases` | `{}` | `{prefix: path}` for JavaScript and TypeScript names mapped to files outside a `tsconfig.json` |
+| `layers` | `[]` | Paths from the top layer down, `"a \| b"` for several in one; each may depend only on those below |
+| `max_dependencies` | `20` | The most files one file may depend on |
+| `hub_dependents`, `max_hub_dependencies` | `20`, `5` | A file more than the first depend on may itself depend on at most the second |
 | `require_tests` | `true` | Every module under `library_targets` and `require_tests_for` needs tests |
 | `require_tests_for` | `[]` | Directories or files beyond `library_targets` whose modules need tests |
 | `tests_not_required` | `[]` | Files under those that are not modules, such as a shipped config; say why beside each |
@@ -400,7 +453,7 @@ or one of the wrong type, stops the run.
 | `command_paths` | `[]` | Command entry points, which may print and exit |
 | `max_function_lines`, `max_nesting` | `40`, `3` | The `long-functions` limits |
 | `max_module_lines` | `900` | The `long-modules` limit |
-| `baseline` | `{}` | `{rule: findings allowed}`, to adopt a library rule or `pylint-source` before every finding is fixed |
+| `baseline` | `{}` | `{rule: findings allowed}`, to adopt a library or architecture rule, or `pylint-source`, before every finding is fixed |
 
 ## Developing
 

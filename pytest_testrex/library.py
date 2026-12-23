@@ -95,11 +95,30 @@ def findings(settings, rule, files):
             for path in files for finding in file_findings(settings, rule, path)]
 
 
-# What is wrong with a rule's findings against its baseline, or None
-def ratchet(rule, found, allowed):
+# The findings to list: those in files the branch changed first, and the others only counted,
+# unless none are allowed and each must be fixed. With no such file, all of them
+def listing(found, allowed, changed):
+    recent = [finding for finding in found if changed.holds(finding)] if changed else []
+    if not recent:
+        return cut(found)
+    others = [finding for finding in found if finding not in recent]
+    lines = ["In files changed since %s, so look here first:" % changed.base, *cut(recent)]
+    if others and allowed:
+        return lines + ["... and %d in files this branch did not change" % len(others)]
+    return lines + (["In other files:", *cut(others)] if others else [])
+
+
+# The first findings, with a count of the rest
+def cut(found):
+    return found[:MAX_LISTED] + (["... and %d more" % (len(found) - MAX_LISTED)] if len(found) > MAX_LISTED else [])
+
+
+# What is wrong with a rule's findings against its baseline, or None; with how to fix them, and
+# what the branch changed, when given
+def ratchet(rule, found, allowed, fix = "", changed = None):
     if len(found) > allowed:
-        listed = found[:MAX_LISTED] + (["... and %d more" % (len(found) - MAX_LISTED)] if len(found) > MAX_LISTED else [])
-        return "%s: %d finding(s), %d allowed by the baseline\n%s" % (rule, len(found), allowed, "\n".join(listed))
+        lines = listing(found, allowed, changed) + ([fix] if fix else [])
+        return "%s: %d finding(s), %d allowed by the baseline\n%s" % (rule, len(found), allowed, "\n".join(lines))
     if len(found) < allowed:
         return ("%s: %d finding(s), fewer than the baseline of %d; lower [tool.testrex.baseline] %s to %d "
                 "so they stay fixed" % (rule, len(found), allowed, rule, len(found)))
