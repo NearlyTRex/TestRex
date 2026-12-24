@@ -61,6 +61,24 @@ def test_moving_code_to_another_file_is_no_growth(grown):
     assert grown({"src/a.py": text}, {"src/a.py": "", "src/b.py": text}) == []
 
 
+def test_growth_is_told_of_the_file_that_grew(grown):
+    before = {"src/a.py": long("main", 7), "src/b.py": long("main", 9)}
+    after = {"src/a.py": long("main", 10), "src/b.py": long("main", 9) + "b = 1\n"}
+
+    assert grown(before, after) == ["src/a.py:1: main is 10 lines, up from 7, at most 5"]
+
+
+def test_shrinking_in_one_file_does_not_hide_growth_in_another(grown):
+    before = {"src/a.py": long("main", 7), "src/b.py": long("main", 12)}
+    after = {"src/a.py": long("main", 10), "src/b.py": long("main", 8)}
+
+    assert grown(before, after) == ["src/a.py:1: main is 10 lines, up from 7, at most 5"]
+
+
+def test_moved_code_may_leave_a_short_one_of_its_name_behind(grown):
+    assert grown({"src/a.py": long("f", 8)}, {"src/a.py": long("f", 2), "src/b.py": long("f", 8)}) == []
+
+
 def test_one_dropped_name_answers_for_one_added(grown):
     assert grown({"src/a.py": long("f", 8)}, {"src/a.py": long("g", 8) + long("h", 7)}) == [
         "src/a.py:9: h is 7 lines, and is new, at most 5"]
