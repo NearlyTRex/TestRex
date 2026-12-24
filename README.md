@@ -325,8 +325,8 @@ request's base. Neither has a baseline: old code is left alone until it is touch
 
 **Growth.** A function, class or module over a limit may only shrink. It comes with `design_sources`,
 for complexity, parameters, methods and, outside Python, length and nesting; and with the
-`long-functions` and `long-modules` standards. Sizes are matched by name over all the files the branch
-changed, so code that moved or was renamed is not new:
+`long-functions` and `long-modules` standards. Sizes are matched by name, in the same file first and
+then over all the files the branch changed, so code that moved or was renamed is not new:
 
 ```text
 src/shop.py:41: checkout is 96 lines, up from 88, at most 40

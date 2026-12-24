@@ -17,9 +17,9 @@ from pytest_testrex.statement_coverage import read_source
 # much, so one already over could grow for ever. This compares the files a branch
 # changed with what they were: whatever is over a limit may only shrink.
 #
-# Sizes are matched by name across all the changed files, largest first, so code
-# moved from one file to another is not new. A name the branch dropped may answer
-# for one it added, so neither is code that was renamed.
+# Sizes are matched by name, largest first: in the same file, then in the other
+# changed files, so code moved from one to another is not new. A name the branch
+# dropped may answer for one it added, so neither is code that was renamed.
 ###########################################################
 
 FIX = (
@@ -96,25 +96,39 @@ def by_name(found):
     return named
 
 
-# What a size was before, or None for one that is new: the same name's, rank for rank, else that of
-# the smallest thing at least as large whose name is gone
-def value_before(size, rank, before, gone):
-    known = before.get((size.measure, size.name), [])
-    if known:
-        return known[rank].value if rank < len(known) else None
+# The file a size is in
+def file_of(size):
+    return size.place.split(":")[0]
+
+
+# [(size, the one of its name it was before or None)], each before used once: one in the same file
+# if there is any, else one that nothing left in its own file claimed. Both are the largest first
+def matched(sizes_now, known):
+    left, old = list(known), [None] * len(sizes_now)
+    for is_match in (lambda size, other: file_of(size) == file_of(other), lambda size, other: True):
+        for index, size in enumerate(sizes_now):
+            found = next((other for other in left if is_match(size, other)), None) if old[index] is None else None
+            if found:
+                old[index] = found
+                left.remove(found)
+    return list(zip(sizes_now, old, strict = True))
+
+
+# The smallest thing at least as large whose name is gone, now spent, or None
+def renamed_from(size, gone):
     larger = [old for old in gone if old.measure == size.measure and old.value >= size.value]
     if not larger:
         return None
     old = min(larger, key = lambda old: old.value)
     gone.remove(old)
-    return old.value
+    return old
 
 
 # One size over its limit that grew, or was over it from the start
 def told(size, old, limit):
     return "%s: %s %s, %s, at most %d" % (
         size.place, size.name, WORDING[size.measure] % size.value,
-        "and is new" if old is None else "up from %d" % old, limit)
+        "and is new" if old is None else "up from %d" % old.value, limit)
 
 
 # Everything over a limit in the changed files that is larger than the branch found it
@@ -127,14 +141,13 @@ def grown(settings, changed):
     named, before = by_name(now), by_name(sizes_before(settings, names))
     gone = [size for key, found in before.items() if key not in named for size in found]
     found = []
-    for (measure, _), ranked in named.items():
-        for rank, size in enumerate(ranked):
-            limit = limits[size.place.split(":")[0]].get(measure)
-            if limit is None or size.value <= limit:
-                continue
-            old = value_before(size, rank, before, gone)
-            if old is None or size.value > old:
-                found.append(told(size, old, limit))
+    for (measure, name), ranked in named.items():
+        over = [size for size in ranked if size.value > limits[file_of(size)].get(measure, size.value)]
+        known = before.get((measure, name), [])
+        for size, old in matched(over, known):
+            old = old if known else renamed_from(size, gone)
+            if old is None or size.value > old.value:
+                found.append(told(size, old, limits[file_of(size)][measure]))
     return sorted(found)
 
 
