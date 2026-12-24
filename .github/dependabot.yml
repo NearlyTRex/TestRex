@@ -24,3 +24,14 @@ updates:
     groups:
       python:
         patterns: ["*"]
+
+  - package-ecosystem: npm
+    directories: ["/"]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    assignees: ["NearlyTRex"]
+    groups:
+      npm:
+        patterns: ["*"]

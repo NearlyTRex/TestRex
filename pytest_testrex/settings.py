@@ -2,6 +2,7 @@
 import dataclasses
 import os
 import tomllib
+import typing
 
 # Local imports
 from pytest_testrex.architecture import ARCHITECTURE_RULES, layer_members
@@ -25,7 +26,8 @@ DEFAULT_FIXTURE_PROGRAMS = {
     "lua_traced_env": ["lua5.4|lua|luajit"],
 }
 
-DEFAULTS = {
+# A table's values are of any type until check_types has compared them with these
+DEFAULTS: dict[str, typing.Any] = {
     # Where the suites live, and their names under it
     "tests_dir": "Tests",
     "suites": ["unit", "integration"],
@@ -135,6 +137,14 @@ DEFAULTS = {
     # The packages any requirements file, pyproject.toml or package.json may declare, as globs;
     # empty approves everything
     "approved_dependencies": [],
+    # JavaScript and TypeScript held to the TypeScript compiler's types, under the nearest
+    # tsconfig.json or jsconfig.json when there is one, else type_mode
+    "js_type_sources": [],
+    # Scripts under design_sources that something else loads, such as a page or a framework, so
+    # nothing here need import what they export; as globs from the repository root
+    "js_entries": [],
+    # Fail when a test runs less than every line a branch wrote or edited
+    "changed_line_coverage": False,
     # Run the tests in an order that each commit changes
     "shuffle": False,
     # Every module of library_targets, and of these further directories or
@@ -169,9 +179,9 @@ KEPT_SETTINGS = (
     "pylint_source", "require_tests", "check_coverage_config", "coverage_omit_allowed", "coverage_exclude_allowed",
     "layers", "max_dependencies", "hub_dependents", "max_hub_dependencies",
     "max_complexity", "max_parameters", "max_methods", "min_duplicate_tokens", "dead_code_allowed", "type_mode",
-    "approved_dependencies", "shuffle")
+    "approved_dependencies", "shuffle", "js_entries", "changed_line_coverage")
 
-# How strictly basedpyright checks, by its own names
+# How strictly types are checked, by basedpyright's names
 TYPE_MODES = ("basic", "standard", "strict")
 
 
@@ -239,6 +249,9 @@ class Settings:
     type_mode: str
     dependency_sources: tuple
     approved_dependencies: tuple
+    js_type_sources: tuple
+    js_entries: tuple
+    changed_line_coverage: bool
     shuffle: bool
     require_tests: bool
     require_tests_for: tuple
@@ -352,13 +365,14 @@ def check_design_settings(values):
 PATH_SETTINGS = (
     "library_targets", "wrapper_modules", "command_paths", "js_sources", "lua_sources", "cpp_sources",
     "require_tests_for", "tests_not_required", "architecture_sources",
-    "design_sources", "type_sources", "dependency_sources")
+    "design_sources", "type_sources", "js_type_sources", "dependency_sources")
 FILE_SETTINGS = ("pylint_rcfile", "eslint_config", "luacheck_config", "pylint_source_rcfile")
 
 
 # {setting: absolute path or paths} for the settings that name them
 def absolute_paths(values, repo_root):
-    found = {key: tuple(os.path.normpath(os.path.join(repo_root, path)) for path in values[key]) for key in PATH_SETTINGS}
+    found: dict[str, typing.Any] = {
+        key: tuple(os.path.normpath(os.path.join(repo_root, path)) for path in values[key]) for key in PATH_SETTINGS}
     found.update({key: os.path.join(repo_root, values[key]) if values[key] else "" for key in FILE_SETTINGS})
     return found
 
@@ -367,7 +381,7 @@ def absolute_paths(values, repo_root):
 # paths made absolute against repo_root
 def from_table(table, repo_root):
     check_types(table)
-    values = dict(DEFAULTS, **table)
+    values: dict[str, typing.Any] = dict(DEFAULTS, **table)
     unknown_suites = sorted(set(values["integration_suites"]) - set(values["suites"]))
     if unknown_suites:
         raise SettingsError("[tool.testrex] integration_suites names suites not in suites: %s" % unknown_suites)

@@ -26,3 +26,17 @@ def test_without_git_nothing_is_known(monkeypatch, tmp_path):
     monkeypatch.setattr(branch.subprocess, "run", missing)
 
     assert branch.changed(str(tmp_path)) is None
+
+
+@pytest.mark.parametrize("base, expected", [("", (branch.UNKNOWN, False)), ("main", (branch.UNFETCHED, True))])
+def test_not_knowing_is_a_fault_only_in_a_pull_request(monkeypatch, base, expected):
+    monkeypatch.setenv("GITHUB_BASE_REF", base)
+
+    assert branch.why_unknown() == expected
+
+
+def test_without_history_no_line_or_text_is_known(monkeypatch, tmp_path):
+    monkeypatch.setattr(branch, "start", lambda repo_root: None)
+
+    assert branch.changed_lines(str(tmp_path)) is None
+    assert branch.text_before(str(tmp_path), "a.py") is None

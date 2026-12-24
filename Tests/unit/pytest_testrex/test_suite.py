@@ -9,7 +9,7 @@ import textwrap
 import pytest
 
 # Local imports
-from pytest_testrex import lint, suite
+from pytest_testrex import branch, lint, suite, tools
 from pytest_testrex.architecture import ARCHITECTURE_RULES
 from pytest_testrex.design import DESIGN_RULES
 from pytest_testrex.parsers import ParserMissing
@@ -21,7 +21,7 @@ from pytest_testrex.settings import LIBRARY_RULES
 # A sample repository is written with pytester and the suite run over it the
 # way a repository runs it. A clean one passes every rule; a broken one fails
 # every rule at least once, so no rule is wired up in a way that cannot fail.
-# eslint, luacheck, clang-format and ruff are faked here, failing a file that
+# eslint, luacheck, clang-format, ruff and tsc are faked here, failing a file that
 # holds UNUSED; the integration suite runs eslint, luacheck and clang-format for real.
 ###########################################################
 
@@ -54,6 +54,7 @@ CLEAN_SETTINGS = """
     layers = ["pkg/cli", "pkg | lib"]
     design_sources = ["pkg", "lib"]
     type_sources = ["pkg"]
+    js_type_sources = ["lib"]
     dependency_sources = ["pkg"]
     approved_dependencies = ["setuptools"]
     dead_code_allowed = ["Child", "read", "run", "?reet"]
@@ -209,6 +210,7 @@ BROKEN_SETTINGS = """
     max_dependencies = 1
     design_sources = ["pkg", "native", "nowhere"]
     type_sources = ["pkg"]
+    js_type_sources = ["native"]
     dependency_sources = ["pkg"]
     approved_dependencies = ["setuptools"]
     max_complexity = 3
@@ -417,6 +419,7 @@ BROKEN_FILES = {
         };
         """,
     "pkg/typed.py": "SIZE: int = 'large'  # TODO\n",
+    "native/ui/view.js": "export const UNUSED = 1;\n",
     "requirements.txt": "unused-package\n",
     "Tests/test_stray.py": "def test_stray():\n    assert len('a') == 1\n",
     "Tests/unit/meta/test_rex.py": META,
@@ -462,12 +465,20 @@ def fake_ruff(repo_root, check_format):
     return [fake_lint(glob.glob(os.path.join(repo_root, "**", "*.py"), recursive = True))]
 
 
-# eslint, luacheck, clang-format and ruff installed and faked, for a run in this process
+# Stands in for a tsc run: one error when a script holds UNUSED
+def fake_tsc(loaded, config, sources):
+    dirty = fake_lint([path for source in sources for path in glob.glob(os.path.join(source, "**", "*.js"), recursive = True)])
+    return [tools.TSC_ERROR.match(f"{dirty.stdout}(1,1): error TS1: unused")] if dirty.returncode else []
+
+
+# The linters and tsc installed and faked, and a branch that changed one file, for a run in this process
 @pytest.fixture
 def linters(monkeypatch):
     monkeypatch.setattr(lint, "installed", lambda program: True)
     monkeypatch.setattr(lint, "ruff_command", lambda: ["ruff"])
     monkeypatch.setattr(lint, "run_ruff", fake_ruff)
+    monkeypatch.setattr(tools, "run_tsc", fake_tsc)
+    monkeypatch.setattr(branch, "changed", lambda repo_root: branch.Changed("main", frozenset(["native/core/twice.cpp"])))
     monkeypatch.setattr(lint, "run_eslint", lambda repo_root, configured, files: fake_lint(files))
     monkeypatch.setattr(lint, "run_luacheck", lambda repo_root, configured, tests, sources: [fake_lint(tests), fake_lint(sources)])
     monkeypatch.setattr(lint, "run_clang_format", lambda repo_root, program, files: fake_lint(files))
@@ -536,6 +547,19 @@ def test_a_broken_repository_fails_every_rule(pytester):
     assert library_rules_in(failed) == set(LIBRARY_RULES)
     assert architecture_rules_in(failed) == set(ARCHITECTURE_RULES)
     assert design_rules_in(failed) == set(DESIGN_RULES)
+
+
+# pylint given no rule to run fails, rather than finding nothing
+def test_a_library_held_to_no_library_rules_skips_them(pytester):
+    settings = "suites = ['unit']\nintegration_suites = []\nlibrary_targets = ['src']\nlibrary_rules = []\n"
+    write_repository(pytester, f"[tool.testrex]\n{settings}", {
+        "Tests/unit/meta/test_rex.py": META, "src/shop.py": "PRICE = 1\n"})
+
+    result = pytester.inline_run("Tests/unit/meta", "-p", "no:cacheprovider", "-k", "library_rules")
+    _, skipped, failed = result.listoutcomes()
+
+    assert failed == []
+    assert [report.longrepr[2] for report in skipped] == ["Skipped: no library_rules in [tool.testrex]"]
 
 
 def test_unconfigured_checks_skip(pytester):
@@ -608,6 +632,7 @@ def test_a_script_test_carries_the_integration_marker_only_when_one_is_set(pytes
     assert unmarked.getcalls("pytest_collection_finish")[0].session.items == []
 
 
+@pytest.mark.usefixtures("linters")
 def test_script_rules_skip_without_their_linters(pytester, monkeypatch):
     write_repository(pytester, CLEAN_SETTINGS, CLEAN_FILES)
     monkeypatch.setattr(lint, "installed", lambda program: False)

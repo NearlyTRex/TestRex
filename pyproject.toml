@@ -71,6 +71,7 @@ testrex_cpp_cov = "pytest_testrex.cpp_cov"
 testrex_script_tests = "pytest_testrex.script_tests"
 testrex_process_guard = "pytest_testrex.process_guard"
 testrex_ordering = "pytest_testrex.ordering"
+testrex_changed_lines = "pytest_testrex.changed_lines"
 
 [tool.setuptools]
 packages = ["pytest_testrex"]
@@ -104,6 +105,7 @@ source = ["pytest_testrex"]
 
 [tool.coverage.report]
 show_missing = true
+exclude_also = ["if __name__ == .__main__.:"]
 
 [tool.deptry.per_rule_ignores]
 # Programs run by name, the grammars parsers.py loads by name, and what a caller's tests import
@@ -138,6 +140,12 @@ dead_code_allowed = ["pytest_*", "test_*", "collect", "runtest", "repr_failure",
 # The eslint config shipped for repositories without one; the integration
 # suite's eslint runs read it
 tests_not_required = ["pytest_testrex/eslint.config.mjs"]
+# What the shipped eslint config exports, eslint loads
+js_entries = ["pytest_testrex/eslint.config.mjs"]
+# Every line a pull request writes or edits is run by a test
+changed_line_coverage = true
+# Run with python -m, so it exits with a status
+command_paths = ["pytest_testrex/changed_lines.py"]
 sealed_programs = ["sudo", "ssh"]
 
 [tool.testrex.baseline]
@@ -147,4 +155,4 @@ long-functions = 12
 complexity = 5
 parameters = 1
 class-size = 1
-types = 56
+types = 55

@@ -121,6 +121,7 @@ def test_library_paths_are_absolute_and_the_rest_is_kept(tmp_path):
 
     assert loaded.wrapper_modules == (str(tmp_path / "pkg" / "fileops.py"),)
     assert loaded.command_paths == (str(tmp_path / "pkg" / "cli"),)
+    assert (loaded.js_type_sources, loaded.js_entries, loaded.changed_line_coverage) == ((), (), False)
     assert (loaded.wrappers, loaded.standards, loaded.baseline) == ({"open": "fileops"}, ("no-print",), {"no-print": 4})
     assert (loaded.doc_style, loaded.doc_max_lines, loaded.max_function_lines, loaded.max_nesting) == ("comment", 2, 40, 3)
     assert loaded.max_module_lines == 900

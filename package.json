@@ -1,0 +1,9 @@
+{
+  "name": "pytest-testrex-development",
+  "private": true,
+  "description": "The TypeScript compiler pytest-testrex's integration tests run",
+  "license": "MIT",
+  "devDependencies": {
+    "typescript": "7.1.2"
+  }
+}

@@ -52,6 +52,6 @@ def test_a_rule_is_off_without_its_sources(configured):
 
 def test_sources_without_code_are_named(configured):
     loaded = configured({"src/a.cpp": "", "docs/a.md": ""}, design_sources = ["src", "docs", "gone.py"], type_sources = ["src"],
-                        dependency_sources = ["docs"])
+                        dependency_sources = ["docs"], js_type_sources = ["src"])
 
-    assert design.empty_sources(loaded) == ["docs", "gone.py", "docs", "src"]
+    assert design.empty_sources(loaded) == ["docs", "gone.py", "docs", "src", "src"]
