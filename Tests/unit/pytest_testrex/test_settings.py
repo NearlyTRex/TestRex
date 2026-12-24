@@ -97,6 +97,8 @@ def test_script_test_settings_are_kept_with_paths_made_absolute(tmp_path):
     ({"standards": ["no-prints"]}, "standards has no ['no-prints']"),
     ({"js_aliases": ["src"]}, "js_aliases must be a dict"),
     ({"max_dependencies": 0}, "max_dependencies, hub_dependents and max_hub_dependencies must be at least 1"),
+    ({"max_parameters": 0}, "max_complexity, max_parameters, max_methods and min_duplicate_tokens must be at least 1"),
+    ({"type_mode": "loose"}, "type_mode must be one of ['basic', 'standard', 'strict'], not 'loose'"),
     ({"layers": ["src/a"]}, "layers needs architecture_sources"),
     ({"architecture_sources": ["src"], "layers": ["src/a", "src/b | src/a"]}, "layers must name each path once, and no empty one: ['src/a']"),
     ({"architecture_sources": ["src"], "layers": ["src/a |"]}, "no empty one: ['src/a', '']"),
