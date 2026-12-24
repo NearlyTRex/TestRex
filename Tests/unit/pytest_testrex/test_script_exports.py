@@ -104,7 +104,7 @@ def test_a_module_that_is_one_value_is_used_however_it_is_loaded(unused, use):
 
 def test_a_test_and_a_page_are_uses(unused):
     files = {"src/m.js": "export const a = 1, b = 2, c = 3;\n", "Tests/unit/m.test.js": "import {a} from '../../src/m.js';\n",
-             "page.html": "<SCRIPT type='module'>\nimport {b} from '/src/m.js';\n</SCRIPT><script src='x.js'></script>\n"}
+             "page.html": "<script src='x.js'></script><SCRIPT type='module'>\nimport {b} from '/src/m.js';\n</SCRIPT\t\n bar>\n"}
 
     assert unused(files, js_aliases = {"/": "."}) == ["m.js c"]
 

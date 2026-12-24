@@ -32,8 +32,8 @@ EVERYTHING = "*"
 DEFAULT = "default"
 WHOLE = "module.exports"
 
-# The script inside a page
-PAGE_SCRIPT = re.compile(r"<script\b[^>]*>(.*?)</script\s*>", re.DOTALL | re.IGNORECASE)
+# The script inside a page; a browser ends it at a closing tag with anything after the name
+PAGE_SCRIPT = re.compile(r"<script\b[^>]*>(.*?)</script\b[^>]*>", re.DOTALL | re.IGNORECASE)
 PAGES = (".html", ".htm")
 
 DECLARED_NAMES = ("identifier", "shorthand_property_identifier_pattern")
