@@ -11,7 +11,7 @@ A pytest plugin that holds a test suite to one layout and one standard of test q
 My repos share one way of laying out and writing tests. This plugin carries the rules, so a repo
 gets them, and every fix to them, through one dependency bump instead of a copied meta suite.
 
-It does nine things:
+It does ten things:
 
 - **The meta suite.** Around forty rules that read every test file and fail on tests that cannot
   fail, files in the wrong place, duplicated definitions and helpers, undeclared programs, tests
@@ -36,6 +36,8 @@ It does nine things:
   a time.
 - **Architecture.** Dependency loops, layers and god modules, over Python, JavaScript, TypeScript,
   Lua, C and C++ alike, with the same falling baselines.
+- **Design.** Functions too long, branchy or greedy for parameters, classes that hold too much,
+  repeated code, code nothing uses and type errors, held to one standard in every language.
 
 ## Setting up a repo
 
@@ -244,6 +246,62 @@ component-cycles = 12
 - **Parsers.** JavaScript, TypeScript and Lua sources need the `js`, `ts` and `lua` extras; the rules
   fail without them. C and C++ need none.
 
+## Design
+
+These rules hold the code itself to one standard, whichever language it is in. `design_sources`
+turns on all but the last three, which have settings of their own:
+
+| Rule | Fails when |
+|---|---|
+| `complexity` | a function has a complexity over `max_complexity` (12): one, and one more for each branch, loop, handler and `and` or `or` |
+| `function-size` | a function that isn't Python is longer than `max_function_lines` (40) or nested deeper than `max_nesting` (3); Python's are the `long-functions` standard's |
+| `parameters` | a function takes more than `max_parameters` (6), not counting `self` |
+| `class-size` | a class has more than `max_methods` (30) methods |
+| `duplication` | [jscpd](https://github.com/kucherenko/jscpd) finds a stretch of `min_duplicate_tokens` (70) or more, over at least five lines, in two places |
+| `dead-code` | nothing in the repository but the tests names a function, method, class or Python constant |
+| `unfinished` | code says it isn't done: a `TODO`, `FIXME`, `XXX` or `HACK` comment, one standing in for code ("rest unchanged", "your code here"), a Python function with no body or that raises `NotImplementedError`, or a throw or `error` saying "not implemented" |
+| `types` | [basedpyright](https://github.com/DetachHead/basedpyright) finds a type error in the Python under `type_sources` |
+| `dependencies` | code under `dependency_sources` imports a package that isn't declared, or a declared one is never imported |
+| `approved-dependencies` | a `pyproject.toml`, `requirements*.in`, `requirements*.txt` or `package.json` declares a package `approved_dependencies` doesn't name |
+
+```toml
+[tool.testrex]
+design_sources = ["src", "web"]
+type_sources = ["src"]
+dependency_sources = ["src", "web"]
+approved_dependencies = ["requests", "pytest*", "@types/*"]
+dead_code_allowed = ["to_json", "on_*"]
+
+[tool.testrex.baseline]
+dead-code = 40
+```
+
+- **Dead code goes by name.** A name in a string, a config or another language counts as a use, and
+  two functions of one name keep each other alive, so some dead code is missed. What only something
+  outside the repository calls, such as a framework's hooks, goes in `dead_code_allowed`, as globs.
+  Decorated Python functions and C++ overrides are never reported.
+- **Switches.** A `switch` or `match` adds one to the complexity, however many cases it has.
+- **Types.** The repository's own `pyrightconfig.json` or `[tool.basedpyright]` table is used when it
+  has one, else `type_mode` (`standard`). Packages come from the Python that runs the tests, so an
+  import that isn't installed there is an error.
+- **Unfinished work.** An empty method in a class with a base class, and an empty decorated function,
+  may be meant, and pass; so does an `@abstractmethod` that raises. A comment may mention a TODO in
+  a sentence: one counts when it opens the comment or is followed by `:` or `(name)`.
+- **Dependencies.** Python's are [deptry](https://github.com/fpgmaas/deptry)'s to find, by the
+  packages installed beside the tests and under the repository's own `[tool.deptry]`; what the code
+  loads with `importlib.import_module("name")` counts as used. A script's package must be in its
+  nearest `package.json`, where unused ones are not looked for, since a bundler's config may be all
+  that names them.
+- **Approved packages.** With the list, a package no one chose fails before anything installs it. A
+  hash-locked `requirements*.txt` isn't read, only the file it is locked from.
+- **Tools.** `duplication` needs the `design` extra, `types` the `types` extra, `dependencies` the
+  `deps` extra for Python, and the others their languages' parsers, `cpp` for C and C++. A rule
+  whose tool is missing fails rather than skips.
+- **Minified scripts.** Files named `*.min.js` are not read. Keep other people's code out of the
+  sources.
+- **Counts.** A baseline counts the functions and classes over a limit, not by how much, so one that
+  is over already can still grow.
+
 ## Required programs
 
 ```python
@@ -272,6 +330,18 @@ running fails the test with its command line, and is killed.
 A process gets `process_guard_settle_seconds` (default 5) to finish exiting before it counts. A
 session or module fixture's long-running process is not blamed on the tests that use it. Tests
 that launch nothing skip the check. `-p no:testrex_process_guard` turns it off.
+
+## Test order
+
+A test that needs another to run first passes until someone runs it alone, or in parallel. With
+`shuffle = true`, or `--testrex-shuffle SEED`, tests run in an order no one chose: modules, the
+classes in each, and the tests in those. The order comes from the commit, so the same code always
+runs the same way, in CI and at a desk, and each commit tries another. The run's header names the
+seed, and `--testrex-shuffle off` puts the tests back in the order they are written.
+
+`--testrex-repeat 5` runs every test but the meta suite five times, to find one that passes only the
+first time, or only sometimes. It multiplies the run's time, so it suits a nightly run, or the files
+a change touches.
 
 ## Shell scripts
 
@@ -436,6 +506,15 @@ or one of the wrong type, stops the run.
 | `layers` | `[]` | Paths from the top layer down, `"a \| b"` for several in one; each may depend only on those below |
 | `max_dependencies` | `20` | The most files one file may depend on |
 | `hub_dependents`, `max_hub_dependencies` | `20`, `5` | A file more than the first depend on may itself depend on at most the second |
+| `design_sources` | `[]` | Files or directories, in any language, held to the design rules |
+| `max_complexity`, `max_parameters`, `max_methods` | `12`, `6`, `30` | The `complexity`, `parameters` and `class-size` rules' limits |
+| `min_duplicate_tokens` | `70` | The shortest repeated code the `duplication` rule reports |
+| `dead_code_allowed` | `[]` | Names, as globs, that something outside the repository calls |
+| `type_sources` | `[]` | Python files or directories held to basedpyright |
+| `dependency_sources` | `[]` | Python and JavaScript files or directories held to the declared packages |
+| `approved_dependencies` | `[]` | The packages that may be declared, as globs; empty approves any |
+| `shuffle` | `false` | Run the tests in an order each commit changes |
+| `type_mode` | `"standard"` | How strict it is without a pyright config: `"basic"`, `"standard"` or `"strict"` |
 | `require_tests` | `true` | Every module under `library_targets` and `require_tests_for` needs tests |
 | `require_tests_for` | `[]` | Directories or files beyond `library_targets` whose modules need tests |
 | `tests_not_required` | `[]` | Files under those that are not modules, such as a shipped config; say why beside each |

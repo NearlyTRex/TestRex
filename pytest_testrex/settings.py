@@ -5,6 +5,7 @@ import tomllib
 
 # Local imports
 from pytest_testrex.architecture import ARCHITECTURE_RULES, layer_members
+from pytest_testrex.design import DESIGN_RULES
 from pytest_testrex.documentation import DOC_STYLES
 from pytest_testrex.standards import STANDARDS
 
@@ -115,6 +116,27 @@ DEFAULTS = {
     "max_dependencies": 20,
     "hub_dependents": 20,
     "max_hub_dependencies": 5,
+    # Directories or files, in any language the plugin reads, held to the design rules; empty
+    # turns them off. Function lines and nesting take the long-functions standard's limits
+    "design_sources": [],
+    "max_complexity": 12,
+    "max_parameters": 6,
+    "max_methods": 30,
+    # The shortest stretch of repeated code to report, in tokens: names, operators and literals
+    "min_duplicate_tokens": 70,
+    # Names, as globs, that something outside the repository calls, such as "pytest_*"
+    "dead_code_allowed": [],
+    # Python held to basedpyright, and how strictly when the repository has no pyright config
+    "type_sources": [],
+    "type_mode": "standard",
+    # Directories or files, Python or JavaScript, that may import only declared packages, and
+    # must use each one that is
+    "dependency_sources": [],
+    # The packages any requirements file, pyproject.toml or package.json may declare, as globs;
+    # empty approves everything
+    "approved_dependencies": [],
+    # Run the tests in an order that each commit changes
+    "shuffle": False,
     # Every module of library_targets, and of these further directories or
     # files, has tests mirroring it
     "require_tests": True,
@@ -134,8 +156,9 @@ DEFAULTS = {
 # The rules over library code, by the names baseline counts them under
 LIBRARY_RULES = ("documented", "doc-sections", "doc-length", "doc-paraphrase", "wrappers") + STANDARDS
 
-# Everything a baseline may count: the library and architecture rules, and pylint's messages over the library
-BASELINE_RULES = LIBRARY_RULES + ARCHITECTURE_RULES + ("pylint-source",)
+# Everything a baseline may count: the library, architecture and design rules, and pylint's
+# messages over the library
+BASELINE_RULES = LIBRARY_RULES + ARCHITECTURE_RULES + DESIGN_RULES + ("pylint-source",)
 
 
 # Settings taken as they are, lists as tuples
@@ -144,7 +167,12 @@ KEPT_SETTINGS = (
     "js_test_patterns", "lua_test_patterns", "cpp_test_patterns", "clang_format", "library_rules", "signature_packages", "block_network", "doc_style",
     "doc_max_lines", "standards", "max_function_lines", "max_nesting", "max_module_lines", "ruff", "ruff_format",
     "pylint_source", "require_tests", "check_coverage_config", "coverage_omit_allowed", "coverage_exclude_allowed",
-    "layers", "max_dependencies", "hub_dependents", "max_hub_dependencies")
+    "layers", "max_dependencies", "hub_dependents", "max_hub_dependencies",
+    "max_complexity", "max_parameters", "max_methods", "min_duplicate_tokens", "dead_code_allowed", "type_mode",
+    "approved_dependencies", "shuffle")
+
+# How strictly basedpyright checks, by its own names
+TYPE_MODES = ("basic", "standard", "strict")
 
 
 # A [tool.testrex] table that names or types a setting wrongly
@@ -201,6 +229,17 @@ class Settings:
     max_dependencies: int
     hub_dependents: int
     max_hub_dependencies: int
+    design_sources: tuple
+    max_complexity: int
+    max_parameters: int
+    max_methods: int
+    min_duplicate_tokens: int
+    dead_code_allowed: tuple
+    type_sources: tuple
+    type_mode: str
+    dependency_sources: tuple
+    approved_dependencies: tuple
+    shuffle: bool
     require_tests: bool
     require_tests_for: tuple
     tests_not_required: tuple
@@ -208,6 +247,10 @@ class Settings:
     coverage_omit_allowed: tuple
     coverage_exclude_allowed: tuple
     baseline: dict
+
+    # A path as it reads from the repository root
+    def relative(self, path):
+        return os.path.relpath(path, self.repo_root)
 
     # The suites, as directories
     @property
@@ -295,11 +338,21 @@ def check_architecture_settings(values):
         raise SettingsError("[tool.testrex] layers must name each path once, and no empty one: %s" % (repeated or names))
 
 
+# The design settings are limits that can be met, and a type checking mode there is
+def check_design_settings(values):
+    limits = ("max_complexity", "max_parameters", "max_methods", "min_duplicate_tokens")
+    if min(values[name] for name in limits) < 1:
+        raise SettingsError("[tool.testrex] %s must be at least 1" % " and ".join([", ".join(limits[:-1]), limits[-1]]))
+    if values["type_mode"] not in TYPE_MODES:
+        raise SettingsError("[tool.testrex] type_mode must be one of %s, not %r" % (list(TYPE_MODES), values["type_mode"]))
+
+
 # Settings that name paths, made absolute against repo_root; an empty single
 # path stays empty, meaning the default
 PATH_SETTINGS = (
     "library_targets", "wrapper_modules", "command_paths", "js_sources", "lua_sources", "cpp_sources",
-    "require_tests_for", "tests_not_required", "architecture_sources")
+    "require_tests_for", "tests_not_required", "architecture_sources",
+    "design_sources", "type_sources", "dependency_sources")
 FILE_SETTINGS = ("pylint_rcfile", "eslint_config", "luacheck_config", "pylint_source_rcfile")
 
 
@@ -320,6 +373,7 @@ def from_table(table, repo_root):
         raise SettingsError("[tool.testrex] integration_suites names suites not in suites: %s" % unknown_suites)
     check_library_settings(values)
     check_architecture_settings(values)
+    check_design_settings(values)
     markers = ["requires_binary"] + [name for name in values["requirement_markers"] if name != "requires_binary"]
     return Settings(
         repo_root = repo_root,

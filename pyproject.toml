@@ -50,6 +50,13 @@ lua = [
     "lupa>=2.8",
 ]
 
+# What finds repeated code for the design rules
+design = ["jscpd>=5.4"]
+# What checks Python's types; it brings its own Node
+types = ["basedpyright>=1.40"]
+# What compares the packages Python imports with those declared
+deps = ["deptry>=0.25"]
+
 [project.urls]
 Homepage = "https://github.com/NearlyTRex/TestRex"
 Issues = "https://github.com/NearlyTRex/TestRex/issues"
@@ -63,6 +70,7 @@ testrex_lua_cov = "pytest_testrex.lua_cov"
 testrex_cpp_cov = "pytest_testrex.cpp_cov"
 testrex_script_tests = "pytest_testrex.script_tests"
 testrex_process_guard = "pytest_testrex.process_guard"
+testrex_ordering = "pytest_testrex.ordering"
 
 [tool.setuptools]
 packages = ["pytest_testrex"]
@@ -97,6 +105,13 @@ source = ["pytest_testrex"]
 [tool.coverage.report]
 show_missing = true
 
+[tool.deptry.per_rule_ignores]
+# Programs run by name, the grammars parsers.py loads by name, and what a caller's tests import
+DEP002 = [
+    "basedpyright", "deptry", "jscpd", "lupa", "pylint",
+    "tree-sitter", "tree-sitter-bash", "tree-sitter-cpp", "tree-sitter-javascript", "tree-sitter-lua", "tree-sitter-typescript",
+]
+
 [tool.testrex]
 meta_dirs = ["unit/meta"]
 # The meta suite runs over sample trees written by the tests themselves
@@ -113,6 +128,13 @@ standards = [
 ]
 # Held to its own architecture rules, with no baseline
 architecture_sources = ["pytest_testrex"]
+design_sources = ["pytest_testrex"]
+type_sources = ["pytest_testrex"]
+dependency_sources = ["pytest_testrex"]
+shuffle = true
+# pytest calls its hooks, the rules in suite.py and its items' methods; the last two are for
+# the tests of repositories that use the Lua and sandbox fixtures
+dead_code_allowed = ["pytest_*", "test_*", "collect", "runtest", "repr_failure", "reportinfo", "run_file", "add_user"]
 # The eslint config shipped for repositories without one; the integration
 # suite's eslint runs read it
 tests_not_required = ["pytest_testrex/eslint.config.mjs"]
@@ -121,3 +143,8 @@ sealed_programs = ["sudo", "ssh"]
 [tool.testrex.baseline]
 # Functions nested past three levels; lowered as each is split, never raised
 long-functions = 12
+# What the design rules found when they were turned on
+complexity = 5
+parameters = 1
+class-size = 1
+types = 56

@@ -8,9 +8,10 @@ import pytest
 
 # Local imports
 from pytest_testrex import (
-    architecture, branch, coverage_policy, hygiene, layout, library, lint, practices, quality, requirements, signatures,
+    architecture, branch, coverage_policy, design, hygiene, layout, library, lint, practices, quality, requirements, signatures,
     standards)
 from pytest_testrex.architecture import ARCHITECTURE_RULES
+from pytest_testrex.design import DESIGN_RULES
 from pytest_testrex.discovery import (
     SCRIPT_LANGUAGES, checker_names, defines_tests, discover_python_files, discover_script_tests, parsed,
     parsed_script, script_language)
@@ -65,6 +66,7 @@ class Survey:
         found["source_module"] = (self.source_modules, list(self.source_modules))
         found["library_rule"] = (list(LIBRARY_RULES), list(LIBRARY_RULES))
         found["architecture_rule"] = (list(ARCHITECTURE_RULES), list(ARCHITECTURE_RULES))
+        found["design_rule"] = (list(DESIGN_RULES), list(DESIGN_RULES))
         return found
 
     # Every test file, Python or standalone
@@ -523,6 +525,29 @@ class TestRex:
             architecture_rule, architecture.findings(settings, architecture_rule),
             settings.baseline.get(architecture_rule, 0), architecture.FIXES[architecture_rule],
             branch.changed(settings.repo_root))
+
+        assert problem is None, problem
+
+    ###########################################################
+    # Design
+    ###########################################################
+
+    def test_every_design_source_holds_code(self, testrex_survey):
+        settings = testrex_survey.settings
+        if not settings.design_sources + settings.type_sources + settings.dependency_sources:
+            pytest.skip("no design_sources, type_sources or dependency_sources in [tool.testrex]")
+        empty = design.empty_sources(settings)
+
+        assert empty == [], f"design_sources, type_sources or dependency_sources with no source file, so nothing there is checked: {empty}"
+
+    def test_the_design_holds_to_the_rule(self, design_rule, testrex_survey):
+        settings = testrex_survey.settings
+        off = design.why_off(settings, design_rule)
+        if off:
+            pytest.skip(off)
+        problem = library.ratchet(
+            design_rule, design.findings(settings, design_rule), settings.baseline.get(design_rule, 0),
+            design.FIXES[design_rule], branch.changed(settings.repo_root))
 
         assert problem is None, problem
 
