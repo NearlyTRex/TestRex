@@ -105,3 +105,87 @@ def test_a_report_is_read_as_json():
     finished = subprocess.CompletedProcess([sys.executable], 0, "", "")
 
     assert tools.read_report("jscpd", json.dumps({"duplicates": []}), finished) == {"duplicates": []}
+
+
+###########################################################
+# tsc
+#
+# It comes from npm, not from the test requirements, so a script that writes down the config
+# it was given stands in for it here; the integration suite runs the real one.
+###########################################################
+
+FAKE_TSC = """#!%s
+import json, os, sys
+with open(sys.argv[sys.argv.index("--project") + 1], encoding = "utf-8") as handle:
+    config = json.load(handle)
+with open("configs.jsonl", "a", encoding = "utf-8") as handle:
+    handle.write(json.dumps(config) + "\\n")
+sys.stdout.write(%r)
+sys.exit(%d)
+"""
+
+
+@pytest.fixture
+def fake_tsc(write_file):
+    def install(text = "", status = 0, directory = "."):
+        path = write_file(directory + "/node_modules/.bin/tsc", "")
+        path.write_text(FAKE_TSC % (sys.executable, text, status), encoding = "utf-8")
+        path.chmod(0o755)
+    return install
+
+
+# The configs the stand-in was given
+def configs(tmp_path):
+    return [json.loads(line) for line in (tmp_path / "configs.jsonl").read_text(encoding = "utf-8").splitlines()]
+
+
+def test_errors_tsc_reports_count_only_under_the_sources(configured, fake_tsc):
+    fake_tsc("web/a.js(3,5): error TS2345: Not a number (1).\n  more of it\nother/b.js(1,1): error TS1: no\n", 2)
+
+    assert tools.script_type_errors(configured({"web/a.js": ""}, js_type_sources = ["web"])) == [
+        "web/a.js:3: Not a number (1). (TS2345)"]
+
+
+@pytest.mark.parametrize("mode, strictness", [
+    ("basic", {"strict": False}), ("standard", {"strict": True, "noImplicitAny": False}), ("strict", {"strict": True})])
+def test_scripts_without_a_config_are_checked_as_strictly_as_type_mode_says(configured, fake_tsc, tmp_path, mode, strictness):
+    fake_tsc()
+
+    assert tools.script_type_errors(configured({"web/a.js": ""}, js_type_sources = ["web/a.js"], type_mode = mode)) == []
+    options = configs(tmp_path)[0]["compilerOptions"]
+    assert {name: value for name, value in options.items() if name in ("strict", "noImplicitAny")} == strictness
+    assert options["typeRoots"] == [str(tmp_path / "node_modules" / "@types")]
+
+
+def test_each_config_is_run_over_the_sources_it_is_nearest_to(configured, fake_tsc, tmp_path):
+    fake_tsc()
+    loaded = configured({"web/tsconfig.json": "{}", "web/a/a.ts": "", "web/b/b.ts": "", "tools/c.js": ""},
+                        js_type_sources = ["web/a", "web/b", "tools"])
+
+    assert tools.script_type_errors(loaded) == []
+    assert [(config.get("extends"), config["include"]) for config in configs(tmp_path)] == [
+        (str(tmp_path / "web" / "tsconfig.json"), [str(tmp_path / "web" / "a"), str(tmp_path / "web" / "b")]),
+        (None, [str(tmp_path / "tools")])]
+    assert "strict" not in configs(tmp_path)[0]["compilerOptions"]
+
+
+def test_tsc_failing_without_an_error_about_a_file_says_what_it_said(configured, fake_tsc):
+    fake_tsc("error TS18003: No inputs were found\n", 2)
+
+    with pytest.raises(tools.ToolFailed, match = "tsc wrote no report:\nerror TS18003"):
+        tools.script_type_errors(configured({"web/a.js": ""}, js_type_sources = ["web"]))
+
+
+def test_tsc_may_be_on_the_path_and_must_be_somewhere(configured, monkeypatch, tmp_path):
+    monkeypatch.setattr(tools.shutil, "which", lambda name: "/bin/tsc")
+    assert tools.find_tsc(str(tmp_path), str(tmp_path)) == "/bin/tsc"
+
+    monkeypatch.setattr(tools.shutil, "which", lambda name: None)
+    with pytest.raises(tools.ToolMissing, match = "add typescript to the devDependencies"):
+        tools.script_type_errors(configured({"web/a.js": ""}, js_type_sources = ["web"]))
+
+
+def test_a_project_without_packages_leaves_their_types_to_tsc(configured, tmp_path):
+    options = tools.tsc_config(configured({}), None, [str(tmp_path)], None)["compilerOptions"]
+
+    assert "typeRoots" not in options

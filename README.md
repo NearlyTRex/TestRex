@@ -11,7 +11,7 @@ A pytest plugin that holds a test suite to one layout and one standard of test q
 My repos share one way of laying out and writing tests. This plugin carries the rules, so a repo
 gets them, and every fix to them, through one dependency bump instead of a copied meta suite.
 
-It does ten things:
+It does eleven things:
 
 - **The meta suite.** Around forty rules that read every test file and fail on tests that cannot
   fail, files in the wrong place, duplicated definitions and helpers, undeclared programs, tests
@@ -34,10 +34,12 @@ It does ten things:
 - **Library standards.** Documentation and coding-standard rules for the repository's own code,
   each adopted with a baseline count that may only fall, so a codebase moves towards them a fix at
   a time.
+- **Changed code.** Every line a branch writes or edits is run by a test, however low the floor the
+  rest is held to, and code over a limit may only shrink.
 - **Architecture.** Dependency loops, layers and god modules, over Python, JavaScript, TypeScript,
   Lua, C and C++ alike, with the same falling baselines.
 - **Design.** Functions too long, branchy or greedy for parameters, classes that hold too much,
-  repeated code, code nothing uses and type errors, held to one standard in every language.
+  repeated code, code and exports nothing uses, and type errors, held to one standard in every language.
 
 ## Setting up a repo
 
@@ -202,7 +204,8 @@ baseline is a number, not a list of excused places: a new finding anywhere is a 
 
 **Finding the new one.** In a clone that knows its main branch, a failure lists the findings in files
 the branch changed first, new and uncommitted ones included, and only counts the others when a
-baseline allows some. CI's shallow checkout doesn't know, and lists them all.
+baseline allows some. A pull request in GitHub Actions knows once its base commit is fetched, with
+`fetch-depth: 2`, as NearlyTRex/Workflows does; a shallower checkout doesn't, and lists them all.
 
 ## Architecture
 
@@ -249,7 +252,7 @@ component-cycles = 12
 ## Design
 
 These rules hold the code itself to one standard, whichever language it is in. `design_sources`
-turns on all but the last three, which have settings of their own:
+turns on all but the last four, which have settings of their own:
 
 | Rule | Fails when |
 |---|---|
@@ -259,8 +262,10 @@ turns on all but the last three, which have settings of their own:
 | `class-size` | a class has more than `max_methods` (30) methods |
 | `duplication` | [jscpd](https://github.com/kucherenko/jscpd) finds a stretch of `min_duplicate_tokens` (70) or more, over at least five lines, in two places |
 | `dead-code` | nothing in the repository but the tests names a function, method, class or Python constant |
+| `unused-exports` | nothing in the repository, its tests and pages among it, imports what a JavaScript or TypeScript module exports |
 | `unfinished` | code says it isn't done: a `TODO`, `FIXME`, `XXX` or `HACK` comment, one standing in for code ("rest unchanged", "your code here"), a Python function with no body or that raises `NotImplementedError`, or a throw or `error` saying "not implemented" |
 | `types` | [basedpyright](https://github.com/DetachHead/basedpyright) finds a type error in the Python under `type_sources` |
+| `script-types` | the [TypeScript](https://www.typescriptlang.org) compiler finds a type error in the JavaScript or TypeScript under `js_type_sources` |
 | `dependencies` | code under `dependency_sources` imports a package that isn't declared, or a declared one is never imported |
 | `approved-dependencies` | a `pyproject.toml`, `requirements*.in`, `requirements*.txt` or `package.json` declares a package `approved_dependencies` doesn't name |
 
@@ -268,6 +273,8 @@ turns on all but the last three, which have settings of their own:
 [tool.testrex]
 design_sources = ["src", "web"]
 type_sources = ["src"]
+js_type_sources = ["web"]
+js_entries = ["web/pages/*.js"]
 dependency_sources = ["src", "web"]
 approved_dependencies = ["requests", "pytest*", "@types/*"]
 dead_code_allowed = ["to_json", "on_*"]
@@ -284,6 +291,15 @@ dead-code = 40
 - **Types.** The repository's own `pyrightconfig.json` or `[tool.basedpyright]` table is used when it
   has one, else `type_mode` (`standard`). Packages come from the Python that runs the tests, so an
   import that isn't installed there is an error.
+- **Script types.** Plain JavaScript is checked too, by what its JSDoc comments and the code itself
+  say. `tsc` comes from `typescript` in the `devDependencies` of the nearest `package.json`, else the
+  `PATH`; code that uses Node needs `@types/node` there as well. The nearest `tsconfig.json` or
+  `jsconfig.json` says how to check, else `type_mode` does: `strict` also wants every parameter's type
+  told. Every file under `js_type_sources` is checked, whatever the config includes.
+- **Unused exports.** `import`, `export`, `require` and `module.exports` are read, names passed on by
+  another module are followed, and the scripts written in HTML pages count. A module whose file name
+  is in a string counts as used when that script loads something by a computed name. What a page, a
+  bundler or a framework loads by itself goes in `js_entries`, as globs.
 - **Unfinished work.** An empty method in a class with a base class, and an empty decorated function,
   may be meant, and pass; so does an `@abstractmethod` that raises. A comment may mention a TODO in
   a sentence: one counts when it opens the comment or is followed by `:` or `(name)`.
@@ -299,8 +315,43 @@ dead-code = 40
   whose tool is missing fails rather than skips.
 - **Minified scripts.** Files named `*.min.js` are not read. Keep other people's code out of the
   sources.
-- **Counts.** A baseline counts the functions and classes over a limit, not by how much, so one that
-  is over already can still grow.
+- **Counts.** A baseline counts the functions and classes over a limit, not by how much. The rules
+  for [changed code](#changed-code) keep each from getting worse.
+
+## Changed code
+
+These hold what a branch changed, compared with where it left the main branch, or with a pull
+request's base. Neither has a baseline: old code is left alone until it is touched.
+
+**Growth.** A function, class or module over a limit may only shrink. It comes with `design_sources`,
+for complexity, parameters, methods and, outside Python, length and nesting; and with the
+`long-functions` and `long-modules` standards. Sizes are matched by name over all the files the branch
+changed, so code that moved or was renamed is not new:
+
+```text
+src/shop.py:41: checkout is 96 lines, up from 88, at most 40
+```
+
+**Coverage of changed lines.** With `changed_line_coverage = true`, every line the branch wrote or
+edited must be run by a test, and each branch that starts on one taken:
+
+```text
+2 changed line(s) or branch(es) no test runs, since main:
+src/shop.py:52: return refund(order)
+src/shop.py:60: never goes on to line 62
+```
+
+Shell, JavaScript, Lua and C++ are checked when the session ends, by what their
+[coverage](#shell-scripts) options measured. coverage.py's data is only whole after the run, so
+Python has a command, which NearlyTRex/Workflows' `python-ci` runs by itself:
+
+```bash
+coverage run -m pytest && python -m pytest_testrex.changed_lines
+```
+
+Code left out of coverage is not seen, so measure everything the floor is meant for. Where nothing
+says what changed, both are skipped, except in a pull request, where they fail and say to fetch its
+base.
 
 ## Required programs
 
@@ -512,9 +563,12 @@ or one of the wrong type, stops the run.
 | `dead_code_allowed` | `[]` | Names, as globs, that something outside the repository calls |
 | `type_sources` | `[]` | Python files or directories held to basedpyright |
 | `dependency_sources` | `[]` | Python and JavaScript files or directories held to the declared packages |
+| `js_type_sources` | `[]` | JavaScript and TypeScript files or directories the TypeScript compiler checks |
+| `js_entries` | `[]` | Scripts something outside the repository's modules loads, as globs, so their exports are used |
+| `changed_line_coverage` | `false` | Fail when a line a branch wrote or edited is not run by a test |
 | `approved_dependencies` | `[]` | The packages that may be declared, as globs; empty approves any |
 | `shuffle` | `false` | Run the tests in an order each commit changes |
-| `type_mode` | `"standard"` | How strict it is without a pyright config: `"basic"`, `"standard"` or `"strict"` |
+| `type_mode` | `"standard"` | How strict types are without a pyright or TypeScript config: `"basic"`, `"standard"` or `"strict"` |
 | `require_tests` | `true` | Every module under `library_targets` and `require_tests_for` needs tests |
 | `require_tests_for` | `[]` | Directories or files beyond `library_targets` whose modules need tests |
 | `tests_not_required` | `[]` | Files under those that are not modules, such as a shipped config; say why beside each |

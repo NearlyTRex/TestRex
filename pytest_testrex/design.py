@@ -2,7 +2,7 @@
 import os
 
 # Local imports
-from pytest_testrex import code_units, dead_code, packages, tools, unfinished
+from pytest_testrex import code_units, dead_code, js_modules, packages, script_exports, tools, unfinished
 from pytest_testrex.dependencies import EXTENSIONS
 from pytest_testrex.statement_coverage import find_sources
 
@@ -12,17 +12,19 @@ from pytest_testrex.statement_coverage import find_sources
 # One standard for the code under design_sources in every language TestRex
 # reads: how large and how branchy a function may be, how much a class may
 # hold, what is written twice, what nothing uses and what isn't finished. Python
-# under type_sources is held to its types too, and the packages the code uses
+# under type_sources, and scripts under js_type_sources, are held to their types too, and the packages the code uses
 # to those declared and approved. Each rule's findings are held to its baseline, like
 # the library rules.
 ###########################################################
 
 DESIGN_RULES = (
-    "complexity", "function-size", "parameters", "class-size", "duplication", "dead-code", "unfinished", "types",
-    "dependencies", "approved-dependencies")
+    "complexity", "function-size", "parameters", "class-size", "duplication", "dead-code", "unused-exports",
+    "unfinished", "types", "script-types", "dependencies", "approved-dependencies")
 
 # The setting that turns on each rule design_sources doesn't
-SOURCES = {"types": "type_sources", "dependencies": "dependency_sources", "approved-dependencies": "approved_dependencies"}
+SOURCES = {
+    "types": "type_sources", "script-types": "js_type_sources", "dependencies": "dependency_sources",
+    "approved-dependencies": "approved_dependencies"}
 
 # How to fix what each rule finds, told once under its findings
 FIXES = {
@@ -41,8 +43,14 @@ FIXES = {
     "dead-code": (
         "To fix: delete it, with its tests. If something outside this repository calls it by name, add the name to "
         "dead_code_allowed in [tool.testrex]."),
+    "unused-exports": (
+        "To fix: delete it if its own file doesn't use it either, else only the word export. If a page or a framework loads "
+        "the file, add its path to js_entries in [tool.testrex]."),
     "types": (
         "To fix: correct the code or its annotation, and check for None before use. Don't silence it with a comment or Any."),
+    "script-types": (
+        "To fix: correct the code, or say what it takes in a JSDoc comment or an annotation, and check for null and undefined "
+        "before use. Don't silence it with a comment or any."),
     "unfinished": (
         "To fix: write the missing code. If it isn't wanted, delete the function or the comment. A method subclasses must "
         "write is an @abstractmethod."),
@@ -109,8 +117,10 @@ CHECKS = {
     "class-size": large_classes,
     "duplication": tools.duplicates,
     "dead-code": dead_code.dead_code,
+    "unused-exports": script_exports.unused_exports,
     "unfinished": unfinished.unfinished,
     "types": tools.type_errors,
+    "script-types": tools.script_type_errors,
     "dependencies": packages.undeclared,
     "approved-dependencies": packages.unapproved,
 }
@@ -136,5 +146,6 @@ def findings(settings, rule):
 def empty_sources(settings):
     named = [(source, EXTENSIONS) for source in settings.design_sources + settings.dependency_sources]
     named += [(source, (".py",)) for source in settings.type_sources]
+    named += [(source, js_modules.EXTENSIONS) for source in settings.js_type_sources]
     return [os.path.relpath(source, settings.repo_root) for source, extensions in named
             if not os.path.exists(source) or not find_sources([source], extensions)]
