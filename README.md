@@ -218,7 +218,7 @@ turns them on, naming the code they check:
 | `file-cycles` | JavaScript, TypeScript, Lua, C or C++ files depend on each other around a loop; Python's loops are the `import-cycles` standard's |
 | `component-cycles` | components depend on each other around a loop, even where no two files do |
 | `layers` | a file depends on a layer above its own, or on another member of its own layer; a component is in no layer; a layer names a path that holds no source |
-| `god-modules` | a file depends on more than `max_dependencies` (20) others, or, being a hub that more than `hub_dependents` (20) depend on, on more than `max_hub_dependencies` (5) |
+| `god-modules` | a file depends on more than `max_dependencies` (20) others, or, being a hub that more than `hub_dependents` (20) depend on, on more than `max_hub_dependencies` (5); a package's `__init__.py` isn't counted as depending on the package's own files |
 
 A component is a directory directly under one of the sources, or a file there, a header and its
 source counting as one. `layers` lists them from the top down, by path from the repository root,
