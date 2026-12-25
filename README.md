@@ -288,11 +288,11 @@ dead-code = 40
   two functions of one name keep each other alive, so some dead code is missed. What only something
   outside the repository calls, such as a framework's hooks, goes in `dead_code_allowed`, as globs.
   Decorated Python functions and C++ overrides are never reported.
-- **Class parts.** Only what a class itself declares counts towards `class-size`, so a large one may be
-  split into mixins: `game.py` becomes `game/`, with a module for each subject, and an `__init__.py`
-  that imports the class so callers don't change. A base class in another file is taken for such a
-  part when one class inherits it and no other code names it. The two must then share a directory,
-  and more than half of the modules there must be classes split this way.
+- **Class parts.** Only what a class itself declares counts towards `class-size`, so a large one may
+  be split into mixins: `game.py` becomes `game/`, with a module for each subject, and an
+  `__init__.py` that imports the class so callers don't change. A base class in another file is
+  taken for such a part when one class inherits it and no other code names it. The two must then
+  share a directory, and more than half of the modules there must be classes split this way.
 - **Switches.** A `switch` or `match` adds one to the complexity, however many cases it has.
 - **Types.** The repository's own `pyrightconfig.json` or `[tool.basedpyright]` table is used when it
   has one, else `type_mode` (`standard`). Packages come from the Python that runs the tests, so an
