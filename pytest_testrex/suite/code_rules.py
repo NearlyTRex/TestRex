@@ -2,17 +2,48 @@
 import pytest
 
 # Local imports
-from pytest_testrex import architecture, branch, design, growth, library
+from pytest_testrex import architecture, branch, design, growth, library, signatures, standards
 
 ###########################################################
-# The meta suite's rules over code in every language
+# The meta suite's rules over the library and the code in every language
 #
 # What may depend on what, and how the code is written, each held to its
-# baseline count. TestRex, in suite.py, takes these with the rules over the tests.
+# baseline count. TestRex, in testrex.py, takes these with the rules over the tests.
 ###########################################################
 
-# The checks, parametrized by the plugin over the architecture and design rules
+# The checks, parametrized by the plugin over the library, architecture and design rules
 class CodeRules:
+
+    ###########################################################
+    # Override signatures
+    ###########################################################
+
+    def test_an_override_keeps_the_signature_of_the_method_it_overrides(self, testrex_survey):
+        packages = testrex_survey.settings.signature_packages
+        if not packages:
+            pytest.skip("no signature_packages in [tool.testrex]")
+        found = signatures.mismatched_overrides(signatures.library_classes(packages).values())
+
+        assert found == [], "overrides that break the contract of their base method: " + ", ".join(found)
+
+    ###########################################################
+    # Library code
+    #
+    # Documentation and coding standards, each held to its baseline count.
+    ###########################################################
+
+    def test_the_library_holds_to_the_rule(self, library_rule, testrex_survey):
+        settings = testrex_survey.settings
+        off = library.why_off(settings, library_rule)
+        if off:
+            pytest.skip(off)
+        files = testrex_survey.library_files + (
+            testrex_survey.all_files if library_rule in standards.TEST_STANDARDS else [])
+        found = library.findings(settings, library_rule, files)
+        problem = library.ratchet(library_rule, found, settings.baseline.get(library_rule, 0),
+                                  changed = branch.changed(settings.repo_root))
+
+        assert problem is None, problem
 
     ###########################################################
     # Architecture

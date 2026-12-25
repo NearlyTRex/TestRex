@@ -1,6 +1,5 @@
 # Imports
 import glob
-import inspect
 import os
 import subprocess
 import textwrap
@@ -9,20 +8,16 @@ import textwrap
 import pytest
 
 # Local imports
-from pytest_testrex import branch, lint, suite, tools
-from pytest_testrex.architecture import ARCHITECTURE_RULES
-from pytest_testrex.design import DESIGN_RULES
-from pytest_testrex.parsers import ParserMissing
-from pytest_testrex.settings import LIBRARY_RULES
+from pytest_testrex import branch, lint, settings as settings_module, suite, tools
 
 ###########################################################
-# The suite end to end
+# Sample repositories
 #
-# A sample repository is written with pytester and the suite run over it the
-# way a repository runs it. A clean one passes every rule; a broken one fails
-# every rule at least once, so no rule is wired up in a way that cannot fail.
-# eslint, luacheck, clang-format, ruff and tsc are faked here, failing a file that
-# holds UNUSED; the integration suite runs eslint, luacheck and clang-format for real.
+# Written with pytester, for the suite to run over the way a repository runs
+# it. The clean one passes every rule; the broken one fails every rule at least
+# once. eslint, luacheck, clang-format, ruff and tsc are faked, failing a file
+# that holds UNUSED; the integration suite runs eslint, luacheck and
+# clang-format for real.
 ###########################################################
 
 META = "from pytest_testrex import suite\n\n\nclass TestRex(suite.TestRex):\n    pass\n"
@@ -136,7 +131,6 @@ CLEAN_FILES = {
             end)
         end)
         """,
-    "Tests/unit/meta/test_rex.py": META,
     "Tests/unit/pkg/test_mod.py": """
         import pytest
 
@@ -419,10 +413,10 @@ BROKEN_FILES = {
         };
         """,
     "pkg/typed.py": "SIZE: int = 'large'  # TODO\n",
+    "pkg/whole.py": "from pkg import mod\n\n\nclass Whole(mod.Child):\n    pass\n",
     "native/ui/view.js": "export const UNUSED = 1;\n",
     "requirements.txt": "unused-package\n",
     "Tests/test_stray.py": "def test_stray():\n    assert len('a') == 1\n",
-    "Tests/unit/meta/test_rex.py": META,
     "Tests/unit/pkg/test_mod.py": BROKEN_MOD_TESTS,
     "Tests/unit/pkg/test_other.py": """
         import pytest
@@ -472,6 +466,9 @@ def fake_tsc(loaded, config, sources):
 
 
 # The linters and tsc installed and faked, and a branch that changed one file, for a run in this process
+
+
+# The linters and tsc installed and faked, and a branch that changed one file, for a run in this process
 @pytest.fixture
 def linters(monkeypatch):
     monkeypatch.setattr(lint, "installed", lambda program: True)
@@ -484,191 +481,42 @@ def linters(monkeypatch):
     monkeypatch.setattr(lint, "run_clang_format", lambda repo_root, program, files: fake_lint(files))
 
 
-def write_repository(pytester, settings, files):
-    pytester.makepyprojecttoml(textwrap.dedent(settings))
-    for relative_path, text in files.items():
-        path = pytester.path / relative_path
-        path.parent.mkdir(parents = True, exist_ok = True)
-        path.write_text(textwrap.dedent(text).lstrip("\n"), encoding = "utf-8")
-    pytester.syspathinsert()
+# Writes a repository of these settings and files, with the meta suite in it
+@pytest.fixture
+def write_repository(pytester):
+    def write(settings, files):
+        pytester.makepyprojecttoml(textwrap.dedent(settings))
+        for relative_path, text in dict({"Tests/unit/meta/test_rex.py": META}, **files).items():
+            path = pytester.path / relative_path
+            path.parent.mkdir(parents = True, exist_ok = True)
+            path.write_text(textwrap.dedent(text).lstrip("\n"), encoding = "utf-8")
+        pytester.syspathinsert()
+    return write
 
 
-def rule_names(reports):
-    return {report.nodeid.split("::")[-1].split("[")[0] for report in reports}
+# Writes the repository that passes every rule
+@pytest.fixture
+def clean_repository(write_repository):
+    return lambda: write_repository(CLEAN_SETTINGS, CLEAN_FILES)
 
 
-def every_rule():
-    return {name for name, _ in inspect.getmembers(suite.TestRex, inspect.isfunction) if name.startswith("test_")}
+# Writes the repository that fails every rule
+@pytest.fixture
+def broken_repository(write_repository):
+    return lambda: write_repository(BROKEN_SETTINGS, BROKEN_FILES)
 
 
-# The library rules a run reports on, from the ids of the parametrized check
-def library_rules_in(reports):
-    return {report.nodeid.split("[")[-1].rstrip("]") for report in reports
-            if "::test_the_library_holds_to_the_rule[" in report.nodeid}
-
-
-# The architecture rules a run reports on
-def architecture_rules_in(reports):
-    return {report.nodeid.split("[")[-1].rstrip("]") for report in reports
-            if "::test_the_architecture_holds_to_the_rule[" in report.nodeid}
-
-
-# The design rules a run reports on
-def design_rules_in(reports):
-    return {report.nodeid.split("[")[-1].rstrip("]") for report in reports
-            if "::test_the_design_holds_to_the_rule[" in report.nodeid}
-
-
+# Runs the meta suite over the repository written, with any more arguments
+@pytest.fixture
 def run_the_suite(pytester):
-    return pytester.inline_run(os.path.join("Tests", "unit", "meta"), "-p", "no:cacheprovider")
+    return lambda *arguments: pytester.inline_run(os.path.join("Tests", "unit", "meta"), "-p", "no:cacheprovider", *arguments)
 
 
-@pytest.mark.usefixtures("linters")
-def test_a_clean_repository_passes_every_rule(pytester):
-    write_repository(pytester, CLEAN_SETTINGS, CLEAN_FILES)
-
-    passed, skipped, failed = run_the_suite(pytester).listoutcomes()
-
-    assert [report.nodeid for report in failed] == []
-    assert skipped == []
-    assert rule_names(passed) == every_rule()
-    assert library_rules_in(passed) == set(LIBRARY_RULES)
-    assert architecture_rules_in(passed) == set(ARCHITECTURE_RULES)
-    assert design_rules_in(passed) == set(DESIGN_RULES)
-
-
-@pytest.mark.usefixtures("linters")
-def test_a_broken_repository_fails_every_rule(pytester):
-    write_repository(pytester, BROKEN_SETTINGS, BROKEN_FILES)
-
-    _, _, failed = run_the_suite(pytester).listoutcomes()
-
-    assert rule_names(failed) == every_rule()
-    assert library_rules_in(failed) == set(LIBRARY_RULES)
-    assert architecture_rules_in(failed) == set(ARCHITECTURE_RULES)
-    assert design_rules_in(failed) == set(DESIGN_RULES)
-
-
-# pylint given no rule to run fails, rather than finding nothing
-def test_a_library_held_to_no_library_rules_skips_them(pytester):
-    settings = "suites = ['unit']\nintegration_suites = []\nlibrary_targets = ['src']\nlibrary_rules = []\n"
-    write_repository(pytester, f"[tool.testrex]\n{settings}", {
-        "Tests/unit/meta/test_rex.py": META, "src/shop.py": "PRICE = 1\n"})
-
-    result = pytester.inline_run("Tests/unit/meta", "-p", "no:cacheprovider", "-k", "library_rules")
-    _, skipped, failed = result.listoutcomes()
-
-    assert failed == []
-    assert [report.longrepr[2] for report in skipped] == ["Skipped: no library_rules in [tool.testrex]"]
-
-
-def test_unconfigured_checks_skip(pytester):
-    write_repository(pytester, "[tool.testrex]\nsuites = ['unit']\nintegration_suites = []\n", {
-        "Tests/unit/meta/test_rex.py": META})
-
-    _, skipped, _ = run_the_suite(pytester).listoutcomes()
-    reasons = {report.longrepr[2] for report in skipped}
-
-    assert "Skipped: no signature_packages in [tool.testrex]" in reasons
-    assert "Skipped: no library_targets in [tool.testrex]" in reasons
-    assert "Skipped: no architecture_sources in [tool.testrex]" in reasons
-    assert "Skipped: no design_sources in [tool.testrex]" in reasons
-    assert "Skipped: no type_sources in [tool.testrex]" in reasons
-    assert "Skipped: no dependency_sources in [tool.testrex]" in reasons
-    assert "Skipped: no approved_dependencies in [tool.testrex]" in reasons
-
-
-
-def test_a_kind_of_file_the_repository_lacks_skips_its_checks_with_a_reason(pytester):
-    write_repository(pytester, """
-        [tool.pytest.ini_options]
-        empty_parameter_set_mark = "fail_at_collect"
-
-        [tool.testrex]
-        suites = ["unit"]
-        integration_suites = []
-        """, {"Tests/unit/meta/test_rex.py": META})
-
-    run = run_the_suite(pytester)
-    _, skipped, _ = run.listoutcomes()
-    reasons = {report.longrepr[2] for report in skipped}
-
-    assert run.getfailedcollections() == []
-    assert {"Skipped: no script test files in this repository", "Skipped: no integration files in this repository"} <= reasons
-
-
-def test_rules_turned_off_skip(pytester):
-    write_repository(pytester, """
-        [tool.testrex]
-        library_targets = ["pkg"]
-        integration_marker = ""
-        pylint_source = false
-        ruff = false
-        check_coverage_config = false
-        """, {
-            "pkg/__init__.py": "",
-            "lib/greet.js": "exports.greet = () => 1;\n",
-            "Tests/integration/lib/greet.test.js": "test('greets', () => { assert.ok(1); });\n",
-            "Tests/integration/pkg/test_run.py": "def test_run():\n    assert len('a') == 1\n",
-            "Tests/unit/pkg/test_run.py": "def test_run():\n    assert len('a') == 1\n",
-            "Tests/unit/meta/test_rex.py": META})
-
-    _, skipped, _ = run_the_suite(pytester).listoutcomes()
-    reasons = {report.longrepr[2] for report in skipped}
-
-    assert {
-        "Skipped: integration_marker is empty in [tool.testrex]", "Skipped: pylint_source is off in [tool.testrex]",
-        "Skipped: ruff is off in [tool.testrex]", "Skipped: check_coverage_config is off in [tool.testrex]"} <= reasons
-
-
-def test_a_script_test_carries_the_integration_marker_only_when_one_is_set(pytester):
-    files = {"Tests/integration/lib/greet.test.js": "test('greets', () => { assert.ok(1); });\n"}
-    write_repository(pytester, "[tool.testrex]\n", files)
-    marked = pytester.inline_run("--collect-only", "-p", "no:cacheprovider", "-m", "integration")
-    write_repository(pytester, "[tool.testrex]\nintegration_marker = ''\n", files)
-    unmarked = pytester.inline_run("--collect-only", "-p", "no:cacheprovider", "-m", "integration")
-
-    assert [item.path.name for item in marked.getcalls("pytest_collection_finish")[0].session.items] == ["greet.test.js"]
-    assert unmarked.getcalls("pytest_collection_finish")[0].session.items == []
-
-
-@pytest.mark.usefixtures("linters")
-def test_script_rules_skip_without_their_linters(pytester, monkeypatch):
-    write_repository(pytester, CLEAN_SETTINGS, CLEAN_FILES)
-    monkeypatch.setattr(lint, "installed", lambda program: False)
-    monkeypatch.setattr(lint, "ruff_command", lambda: None)
-
-    _, skipped, _ = run_the_suite(pytester).listoutcomes()
-    reasons = {report.longrepr[2] for report in skipped}
-
-    assert reasons == {
-        "Skipped: eslint not installed", "Skipped: luacheck not installed", "Skipped: clang-format not installed",
-        "Skipped: ruff not installed"}
-
-
-@pytest.mark.usefixtures("linters")
-def test_script_rules_skip_without_the_grammar(pytester, monkeypatch):
-    write_repository(pytester, CLEAN_SETTINGS, CLEAN_FILES)
-
-    def missing(path, language):
-        raise ParserMissing(f"reading {language} needs its grammar")
-    monkeypatch.setattr(suite, "parsed_script", missing)
-
-    _, skipped, _ = run_the_suite(pytester).listoutcomes()
-
-    script_rules = ("test_every_script_test_file_holds_at_least_one_test", "test_every_script_test_checks_something")
-    cpp_rules = script_rules + ("test_a_cpp_test_is_neither_disabled_nor_skipped_without_a_reason",)
-    assert {report.nodeid.split("::")[-1] for report in skipped} == {
-        f"{rule}[{os.path.join('integration', 'lib', name)}]" for name in ("greet.test.js", "greet_spec.lua")
-        for rule in script_rules} | {f"{rule}[{os.path.join('unit', 'lib', 'greet.test.cpp')}]" for rule in cpp_rules}
-    assert {report.longrepr[2] for report in skipped} == {
-        "Skipped: reading javascript needs its grammar", "Skipped: reading lua needs its grammar",
-        "Skipped: reading cpp needs its grammar"}
-
-
-@pytest.mark.parametrize("argument", [
-    "test_file", "python_file", "integration_file", "unit_file", "split_package", "mirror_directory",
-    "script_test_file", "cpp_test_file", "runnable_test_file", "source_module", "library_rule",
-    "architecture_rule", "design_rule"])
-def test_every_parametrized_argument_is_used_by_a_rule(argument):
-    assert any(argument in inspect.signature(member).parameters for _, member in inspect.getmembers(suite.TestRex, inspect.isfunction))
+# What the suite finds in a repository of these files, for calling a rule by itself
+@pytest.fixture
+def surveyed(write_file, tmp_path):
+    def survey(files, **table):
+        for relative_path, text in files.items():
+            write_file(relative_path, text)
+        return suite.survey(settings_module.from_table(dict({"suites": ["unit"], "integration_suites": []}, **table), str(tmp_path)))
+    return survey

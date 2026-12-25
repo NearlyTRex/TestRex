@@ -74,7 +74,7 @@ testrex_ordering = "pytest_testrex.ordering"
 testrex_changed_lines = "pytest_testrex.changed_lines"
 
 [tool.setuptools]
-packages = ["pytest_testrex"]
+packages = ["pytest_testrex", "pytest_testrex.suite"]
 
 [tool.setuptools.package-data]
 pytest_testrex = ["pylintrc", "library-pylintrc", "eslintrc.json", "eslint.config.mjs"]
@@ -134,7 +134,7 @@ design_sources = ["pytest_testrex"]
 type_sources = ["pytest_testrex"]
 dependency_sources = ["pytest_testrex"]
 shuffle = true
-# pytest calls its hooks, the rules in suite.py and its items' methods; the last two are for
+# pytest calls its hooks, the rules in suite/ and its items' methods; the last two are for
 # the tests of repositories that use the Lua and sandbox fixtures
 dead_code_allowed = ["pytest_*", "test_*", "collect", "runtest", "repr_failure", "reportinfo", "run_file", "add_user"]
 # The eslint config shipped for repositories without one; the integration
@@ -154,5 +154,4 @@ long-functions = 12
 # What the design rules found when they were turned on
 complexity = 5
 parameters = 1
-class-size = 1
 types = 55
