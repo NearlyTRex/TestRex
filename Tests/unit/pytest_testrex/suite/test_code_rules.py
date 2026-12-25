@@ -5,7 +5,8 @@ import types
 import pytest
 
 # Local imports
-from pytest_testrex import branch, code_rules, growth, settings
+from pytest_testrex import branch, growth, settings
+from pytest_testrex.suite import code_rules
 
 ###########################################################
 # Rules over code in every language
@@ -48,3 +49,13 @@ def test_growth_says_what_grew_since_when_and_how_to_fix_it(outcome):
     assert [line.strip() for line in told.splitlines()[:2]] == [
         "larger than on main:", "src/a.py:1: f has a complexity of 2, and is new, at most 1"]
     assert growth.FIX in told
+
+
+def test_a_library_rule_is_held_to_its_baseline(surveyed):
+    files = {"src/shop.py": "def sell(items = []):\n    return items\n"}
+    table = {"library_targets": ["src"], "standards": ["mutable-defaults"]}
+    rule = code_rules.CodeRules().test_the_library_holds_to_the_rule
+
+    with pytest.raises(AssertionError, match = r"mutable-defaults: 1 finding\(s\), 0 allowed"):
+        rule("mutable-defaults", surveyed(files, **table))
+    assert rule("mutable-defaults", surveyed(files, baseline = {"mutable-defaults": 1}, **table)) is None

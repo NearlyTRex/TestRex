@@ -2,7 +2,7 @@
 import os
 
 # Local imports
-from pytest_testrex import code_units, dead_code, js_modules, packages, script_exports, tools, unfinished
+from pytest_testrex import class_parts, code_units, dead_code, js_modules, packages, script_exports, tools, unfinished
 from pytest_testrex.dependencies import EXTENSIONS
 from pytest_testrex.statement_coverage import find_sources
 
@@ -18,8 +18,8 @@ from pytest_testrex.statement_coverage import find_sources
 ###########################################################
 
 DESIGN_RULES = (
-    "complexity", "function-size", "parameters", "class-size", "duplication", "dead-code", "unused-exports",
-    "unfinished", "types", "script-types", "dependencies", "approved-dependencies")
+    "complexity", "function-size", "parameters", "class-size", "class-parts", "duplication", "dead-code",
+    "unused-exports", "unfinished", "types", "script-types", "dependencies", "approved-dependencies")
 
 # The setting that turns on each rule design_sources doesn't
 SOURCES = {
@@ -37,7 +37,12 @@ FIXES = {
     "parameters": (
         "To fix: pass the values that travel together as one object, or split the function if they serve different jobs."),
     "class-size": (
-        "To fix: find the methods that use the same few fields and move them, with those fields, to a class of their own."),
+        "To fix: find the methods that use the same few fields and move them, with those fields, to a class of their own. "
+        "If callers need them all on this one, make its module a package: a mixin for each subject in a module named for it, "
+        "the class inheriting them, and an __init__.py that imports the class, so callers don't change."),
+    "class-parts": (
+        "To fix: make a package named for the class, holding it and the classes it is made of, a module each, with an "
+        "__init__.py that imports the class, so callers don't change."),
     "duplication": (
         "To fix: move the shared code into one function both places call, taking what differs as a parameter."),
     "dead-code": (
@@ -115,6 +120,7 @@ CHECKS = {
     "function-size": oversized_functions,
     "parameters": many_parameters,
     "class-size": large_classes,
+    "class-parts": class_parts.misplaced_parts,
     "duplication": tools.duplicates,
     "dead-code": dead_code.dead_code,
     "unused-exports": script_exports.unused_exports,
