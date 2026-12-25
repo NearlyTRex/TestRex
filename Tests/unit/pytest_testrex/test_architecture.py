@@ -119,6 +119,22 @@ def test_a_hub_may_depend_on_little_and_a_leaf_everything_uses_is_fine(configure
         "src/hub.h: 2 files depend on it and it depends on 2; a file with over 1 dependents may have at most 1"]
 
 
+def test_a_package_may_list_its_own_modules_but_not_much_else(configured):
+    files = {"src/pkg/__init__.py": "from . import a, b\nfrom .deep import c\nimport x\nimport y\n",
+             "src/pkg/a.py": "", "src/pkg/b.py": "", "src/pkg/deep/__init__.py": "", "src/pkg/deep/c.py": "",
+             "src/x.py": "", "src/y.py": ""}
+
+    assert architecture.findings(configured(files, max_dependencies = 2), "god-modules") == []
+    assert architecture.findings(configured(files, max_dependencies = 1), "god-modules") == [
+        "src/pkg/__init__.py: depends on 2 files, at most 1"]
+
+
+def test_a_module_beside_an_init_still_counts_its_package(configured):
+    files = {"src/pkg/__init__.py": "", "src/pkg/main.py": "from . import a, b\n", "src/pkg/a.py": "", "src/pkg/b.py": ""}
+
+    assert architecture.findings(configured(files, max_dependencies = 1), "god-modules") != []
+
+
 def test_a_rule_says_why_it_is_off(configured):
     assert architecture.why_off(configured({}, architecture_sources = []), "file-cycles") == "no architecture_sources in [tool.testrex]"
     assert architecture.why_off(configured({}), "layers") == "no layers in [tool.testrex]"

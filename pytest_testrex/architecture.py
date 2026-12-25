@@ -140,9 +140,15 @@ def layer_breaks(settings, files, found):
             + ["%s: named in layers, but holds no source file" % name for name in unused])
 
 
+# Whether a package's __init__.py depends on a file inside the package, which it is there to list
+def lists_own_package(dependency):
+    folder, name = os.path.split(dependency.source)
+    return name == "__init__.py" and dependency.target.startswith(folder + os.sep)
+
+
 # Each file that depends on too many others, or that many depend on while it depends on more than a few
 def god_modules(settings, files, found):
-    outgoing = collections.Counter(dependency.source for dependency in found)
+    outgoing = collections.Counter(dependency.source for dependency in found if not lists_own_package(dependency))
     incoming = collections.Counter(dependency.target for dependency in found)
     problems = []
     for path in files:
