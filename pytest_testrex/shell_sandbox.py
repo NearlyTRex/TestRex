@@ -126,6 +126,15 @@ def quote(value):
     return shlex.quote(str(value))
 
 
+def find_reachable_tool(name, hidden_dirs):
+    """The first program of that name on PATH outside the hidden directories, else the first of all."""
+    hidden = tuple(directory + os.sep for directory in hidden_dirs)
+    folders = os.environ.get("PATH", os.defpath).split(os.pathsep)
+    found = [path for path in (shutil.which(name, path=folder) for folder in folders if folder) if path]
+    reachable = [path for path in found if not os.path.realpath(path).startswith(hidden)]
+    return next(iter(reachable + found), None)
+
+
 class ShellSandbox:
     """A disposable root, stubs and tools for one test, and the means to run scripts in it."""
 
@@ -184,7 +193,7 @@ class ShellSandbox:
         os.makedirs(self.stub_dir)
         os.makedirs(self.tool_dir)
         for name in self.allowed_tools:
-            found = shutil.which(name)
+            found = find_reachable_tool(name, self.hidden_dirs)
             if found:
                 os.symlink(os.path.realpath(found), os.path.join(self.tool_dir, name))
 

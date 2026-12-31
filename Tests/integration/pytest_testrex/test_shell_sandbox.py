@@ -247,3 +247,16 @@ def test_plugin_option_and_fixtures(tmp_path, monkeypatch):
 def test_allowed_tool_missing_on_the_host_is_skipped(tmp_path):
     sb = sandbox_mod.ShellSandbox(tmp_path / "sb", tmp_path, allowed_tools=["cat", "no-such-tool-anywhere"])
     assert os.listdir(sb.tool_dir) == ["cat"]
+
+
+def test_a_tool_in_a_hidden_directory_gives_way_to_one_scripts_can_reach(tmp_path, monkeypatch):
+    for folder in ("home", "system"):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "tool").symlink_to("/bin/sh" if folder == "system" else tmp_path / "home" / "real")
+    (tmp_path / "home" / "real").write_text("#!/bin/sh\n")
+    (tmp_path / "home" / "real").chmod(0o755)
+    monkeypatch.setenv("PATH", os.pathsep.join([str(tmp_path / "home"), str(tmp_path / "system")]))
+
+    hidden = [str(tmp_path / "home")]
+    assert sandbox_mod.find_reachable_tool("tool", hidden) == str(tmp_path / "system" / "tool")
+    assert sandbox_mod.find_reachable_tool("real", hidden) == str(tmp_path / "home" / "real")

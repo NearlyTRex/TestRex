@@ -1,6 +1,8 @@
 # Test dependencies for this repo. Regenerate requirements-dev.txt after editing:
 #   pip-compile --generate-hashes --allow-unsafe --strip-extras -o requirements-dev.txt requirements-dev.in
 pytest
+# Parallel runs, which the coverage plugins are tested under
+pytest-xdist
 pylint
 # The meta suite runs it, as Workflows' CI does
 ruff
