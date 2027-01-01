@@ -625,3 +625,7 @@ Run **Prepare Release** from the Actions tab with `patch`, `minor`, `major` or a
 opens a pull request bumping `pyproject.toml`; merging it tags the version, publishes a GitHub
 Release with the sdist and wheel, and publishes them to PyPI through trusted publishing from the
 `pypi` environment.
+
+Every night, if `main` has changed and passes the checks, **Nightly** publishes a prerelease tagged
+with its date, such as `nightly-20260102`, in place of the one before it. Its wheel is versioned like
+`0.1.20+nightly.20260102` and is only on GitHub, never on PyPI.
