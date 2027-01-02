@@ -379,7 +379,7 @@ def pytest_testrex_requirement_checkers(config):
 A test that starts a program it does not declare fails, even on a machine that has the program and
 however deep in the code under test the launch is, so it cannot pass here and fail in CI:
 
-```
+```text
 the test started programs it does not declare:
   7z, at shared/archive.py:152
 Replace what starts them with a fake, or declare them: @pytest.mark.requires_binary("7z")
