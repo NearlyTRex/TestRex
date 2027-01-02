@@ -1,4 +1,5 @@
 # Imports
+import os
 import shutil
 import socket
 
@@ -6,20 +7,24 @@ import socket
 import pytest
 
 # Local imports
-from pytest_testrex import hookspecs, seal, settings as settings_module, suite
+from pytest_testrex import hookspecs, launch_guard, seal, settings as settings_module, suite
 
 ###########################################################
 # The plugin
 #
 # Loaded by pytest from the pytest11 entry point. It does nothing until the
 # repository has a [tool.testrex] table; then it registers the markers, seals
-# the programs tests may not start, closes outbound network, skips tests whose
-# required programs are missing, and parametrizes the meta suite.
+# the programs tests may not start, refuses the ones a test starts undeclared,
+# closes outbound network, skips tests whose required programs are missing, and
+# parametrizes the meta suite.
 ###########################################################
 
 SETTINGS_KEY = pytest.StashKey()
 SURVEY_KEY = pytest.StashKey()
 SEALED_KEY = pytest.StashKey()
+
+# The name the launch guard is registered under
+LAUNCH_GUARD = "testrex_launch_guard"
 
 
 def pytest_addhooks(pluginmanager):
@@ -50,6 +55,8 @@ def pytest_configure(config):
     # A pytest run inside a test, such as pytester's, finds the seal in place
     # and must leave it for the session that applied it to remove
     config.stash[SEALED_KEY] = bool(loaded.sealed_programs) and seal.seal(loaded.sealed_programs)
+    if loaded.block_undeclared_programs:
+        config.pluginmanager.register(launch_guard.LaunchGuard(loaded), LAUNCH_GUARD)
 
 
 def pytest_unconfigure(config):
@@ -90,6 +97,14 @@ def pytest_collection_modifyitems(config, items):
                 missing.extend(checkers[marker](names))
         if missing:
             item.add_marker(pytest.mark.skip(reason = "%s not installed" % ", ".join(missing)))
+
+
+# Tells the launch guard of pytest's temporary directory, which can be set apart from the system's
+@pytest.fixture(scope = "session", autouse = True)
+def testrex_own_dirs(request, tmp_path_factory):
+    guard = request.config.pluginmanager.get_plugin(LAUNCH_GUARD)
+    if guard:
+        guard.own_dirs.append(os.path.realpath(tmp_path_factory.getbasetemp()))
 
 ###########################################################
 # Network

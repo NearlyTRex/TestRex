@@ -28,6 +28,7 @@ def configured(write_file, tmp_path):
     return configure
 
 
+@pytest.mark.requires_binary("git")
 def test_repeated_code_is_found_whatever_the_repository_tells_jscpd(configured):
     copy = f"int f(int value) {{\n    int total = 0;\n{BODY.replace(chr(10), ';' + chr(10))}    return total;\n}}\n"
     loaded = configured({"src/a.h": copy, "src/b.cpp": copy, "src/c.min.js": copy, ".jscpd.json": '{"minTokens": 9999}'},

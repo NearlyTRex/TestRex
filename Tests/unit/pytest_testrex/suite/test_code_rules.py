@@ -42,6 +42,7 @@ def test_growth_needs_something_to_compare_with(outcome, monkeypatch, base, kind
     assert reason in told
 
 
+@pytest.mark.requires_binary("git")
 def test_growth_says_what_grew_since_when_and_how_to_fix_it(outcome):
     raised, told = outcome(branch.Changed("main", frozenset({"src/a.py"})))
 
@@ -51,6 +52,7 @@ def test_growth_says_what_grew_since_when_and_how_to_fix_it(outcome):
     assert growth.FIX in told
 
 
+@pytest.mark.requires_binary("git")
 def test_a_library_rule_is_held_to_its_baseline(surveyed):
     files = {"src/shop.py": "def sell(items = []):\n    return items\n"}
     table = {"library_targets": ["src"], "standards": ["mutable-defaults"]}
