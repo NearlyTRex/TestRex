@@ -21,8 +21,8 @@ It does eleven things:
 - **Required programs.** `requires_binary` (and any marker a repo adds) skips a test while
   collecting, before any of its fixtures start, when a program it needs is missing.
 - **Hermetic runs.** Outbound network is closed to tests unless they are marked `allow_network`,
-  and the programs a repo seals (`sudo`, `ssh`, a password manager) are refused however a test
-  starts them.
+  the programs a repo seals (`sudo`, `ssh`, a password manager) are refused however a test starts
+  them, and so is any program a test starts without declaring it.
 - **No leaked processes.** A test that leaves a process running, its own child or an orphan
   further down, fails and the process is killed.
 - **Shell scripts.** Coverage for the bash scripts tests run, which coverage.py never sees, and a
@@ -376,6 +376,20 @@ def pytest_testrex_requirement_checkers(config):
     return {"requires_tool": lambda names: [f"{name} (tool)" for name in names if not installed(name)]}
 ```
 
+A test that starts a program it does not declare fails, even on a machine that has the program and
+however deep in the code under test the launch is, so it cannot pass here and fail in CI:
+
+```text
+the test started programs it does not declare:
+  7z, at shared/archive.py:152
+Replace what starts them with a fake, or declare them: @pytest.mark.requires_binary("7z")
+```
+
+Python and what is installed beside it need no declaring, nor do files in the repository or a
+temporary directory, such as a fake the test writes. A shell string is held to its first program. A
+test with one of the repo's own markers is not checked, as the names those take need not be
+programs. `block_undeclared_programs = false` turns this off.
+
 ## Leaked processes
 
 Any repo with TestRex installed gets this; it needs no `[tool.testrex]` table. On Linux each
@@ -583,6 +597,7 @@ or one of the wrong type, stops the run.
 | `coverage_exclude_allowed` | `["if __name__ == .__main__.:"]` | Coverage `exclude_lines` and `exclude_also` patterns a repository may declare |
 | `signature_packages` | `[]` | Packages whose overrides must keep their base method's signature |
 | `sealed_programs` | `[]` | Programs a test may never start for real |
+| `block_undeclared_programs` | `true` | Refuse a program a test starts without declaring it |
 | `block_network` | `true` | Refuse in-process outbound connections unless a test is marked `allow_network` |
 | `doc_style` | `""` | How library code is documented: `"comment"`, `"docstring"` or `"either"` |
 | `doc_max_lines` | `0` | The longest a description may run; `0` sets no limit |

@@ -23,19 +23,24 @@ class SealedProgramError(RuntimeError):
     pass
 
 
-# The program a command would start, from an argument list or a shell string
-def get_program_name(args, shell = False):
+# The program a command would start as the command names it, from an argument list or a shell string
+def get_program(args, shell = False):
     if isinstance(args, (str, bytes)):
         text = args.decode() if isinstance(args, bytes) else args
         tokens = shlex.split(text) if text.strip() else []
     else:
-        tokens = [os.fspath(arg) if isinstance(arg, os.PathLike) else str(arg) for arg in args]
+        tokens = [os.fsdecode(arg) if isinstance(arg, (bytes, os.PathLike)) else str(arg) for arg in args]
     for token in tokens:
         # Leading VAR=value assignments in a shell string are not the program
         if shell and "=" in token and not token.startswith(("/", ".")):
             continue
-        return os.path.basename(token)
+        return token
     return ""
+
+
+# That program's name, without its directory
+def get_program_name(args, shell = False):
+    return os.path.basename(get_program(args, shell = shell))
 
 
 # Refuse a command whose program is sealed

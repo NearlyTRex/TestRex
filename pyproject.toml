@@ -154,4 +154,4 @@ long-functions = 12
 # What the design rules found when they were turned on
 complexity = 5
 parameters = 1
-types = 55
+types = 26

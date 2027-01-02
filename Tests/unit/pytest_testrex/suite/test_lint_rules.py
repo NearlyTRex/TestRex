@@ -22,6 +22,7 @@ def test_a_library_held_to_no_library_rules_skips_them(write_repository, run_the
 
 
 @pytest.mark.usefixtures("linters")
+@pytest.mark.requires_binary("git")
 def test_script_rules_skip_without_their_linters(monkeypatch, clean_repository, run_the_suite):
     clean_repository()
     monkeypatch.setattr(lint, "installed", lambda program: False)

@@ -44,6 +44,7 @@ def design_rules_in(reports):
 
 
 @pytest.mark.usefixtures("linters")
+@pytest.mark.requires_binary("git")
 def test_a_clean_repository_passes_every_rule(clean_repository, run_the_suite):
     clean_repository()
 
@@ -58,6 +59,7 @@ def test_a_clean_repository_passes_every_rule(clean_repository, run_the_suite):
 
 
 @pytest.mark.usefixtures("linters")
+@pytest.mark.requires_binary("git")
 def test_a_broken_repository_fails_every_rule(broken_repository, run_the_suite):
     broken_repository()
 
@@ -84,6 +86,8 @@ def test_unconfigured_checks_skip(write_repository, run_the_suite):
     assert "Skipped: no approved_dependencies in [tool.testrex]" in reasons
 
 
+@pytest.mark.usefixtures("linters")
+@pytest.mark.requires_binary("git")
 def test_rules_turned_off_skip(write_repository, run_the_suite):
     write_repository("""
         [tool.testrex]

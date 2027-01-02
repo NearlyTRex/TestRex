@@ -83,6 +83,7 @@ def test_modules_and_classes_stay_together():
     assert places[1] - places[0] == 1
 
 
+@pytest.mark.requires_binary("git")
 def test_outside_a_repository_the_order_is_still_the_same_every_time(tmp_path):
     assert ordering.commit(str(tmp_path)) == "testrex"
 

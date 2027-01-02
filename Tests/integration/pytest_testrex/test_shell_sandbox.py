@@ -12,7 +12,7 @@ from fixture_helpers import unwrap
 from pytest_testrex import shell_sandbox as sandbox_mod
 
 # Even the tests that only build a sandbox run its stubs, which are bash scripts
-pytestmark = [pytest.mark.integration, pytest.mark.requires_binary("bash")]
+pytestmark = [pytest.mark.integration, pytest.mark.requires_binary("bash", "unshare")]
 
 
 @pytest.fixture

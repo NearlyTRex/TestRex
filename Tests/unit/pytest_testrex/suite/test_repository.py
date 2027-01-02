@@ -44,6 +44,7 @@ def test_a_script_test_carries_the_integration_marker_only_when_one_is_set(pytes
 
 
 @pytest.mark.usefixtures("linters")
+@pytest.mark.requires_binary("git")
 def test_script_rules_skip_without_the_grammar(monkeypatch, clean_repository, run_the_suite):
     clean_repository()
 

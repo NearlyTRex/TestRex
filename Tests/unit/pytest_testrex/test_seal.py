@@ -35,13 +35,15 @@ def test_a_sealed_program_is_refused_and_others_pass():
 
 
 @pytest.fixture
-def fresh_seal():
+def fresh_seal(monkeypatch):
     # The session is already sealed; lift it for this test and put it back after
     saved = dict(seal._unsealed)
     current = {name: getattr(os, name) for name in seal.EXEC_FUNCTIONS + ["system"]}
     current_popen = subprocess.Popen
     seal.unseal()
     yield
+    # What the test patched goes back first, or undoing it later would lift the seal again
+    monkeypatch.undo()
     seal.unseal()
     for name, value in current.items():
         setattr(os, name, value)

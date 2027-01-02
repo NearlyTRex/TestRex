@@ -88,6 +88,8 @@ DEFAULTS: dict[str, typing.Any] = {
     "sealed_programs": [],
     # Refuse in-process outbound connections unless a test is marked allow_network
     "block_network": True,
+    # Refuse a program a test starts without declaring it
+    "block_undeclared_programs": True,
     # How library_targets document public code: "comment", "docstring" or "either"
     "doc_style": "",
     # Most lines a definition's description may run to; 0 sets no limit
@@ -174,7 +176,8 @@ BASELINE_RULES = LIBRARY_RULES + ARCHITECTURE_RULES + DESIGN_RULES + ("pylint-so
 # Settings taken as they are, lists as tuples
 KEPT_SETTINGS = (
     "suites", "integration_suites", "integration_marker", "source_extensions", "max_lines", "min_test_files",
-    "js_test_patterns", "lua_test_patterns", "cpp_test_patterns", "clang_format", "library_rules", "signature_packages", "block_network", "doc_style",
+    "js_test_patterns", "lua_test_patterns", "cpp_test_patterns", "clang_format", "library_rules", "signature_packages", "block_network",
+    "block_undeclared_programs", "doc_style",
     "doc_max_lines", "standards", "max_function_lines", "max_nesting", "max_module_lines", "ruff", "ruff_format",
     "pylint_source", "require_tests", "check_coverage_config", "coverage_omit_allowed", "coverage_exclude_allowed",
     "layers", "max_dependencies", "hub_dependents", "max_hub_dependencies",
@@ -224,6 +227,7 @@ class Settings:
     signature_packages: tuple
     sealed_programs: frozenset
     block_network: bool
+    block_undeclared_programs: bool
     doc_style: str
     doc_max_lines: int
     wrappers: dict
@@ -388,6 +392,8 @@ def from_table(table, repo_root):
     check_library_settings(values)
     check_architecture_settings(values)
     check_design_settings(values)
+    kept: dict[str, typing.Any] = {
+        key: tuple(value) if isinstance(value, list) else value for key, value in values.items() if key in KEPT_SETTINGS}
     markers = ["requires_binary"] + [name for name in values["requirement_markers"] if name != "requires_binary"]
     return Settings(
         repo_root = repo_root,
@@ -402,7 +408,7 @@ def from_table(table, repo_root):
         baseline = dict(values["baseline"]),
         js_aliases = {prefix: os.path.join(repo_root, path) for prefix, path in values["js_aliases"].items()},
         **absolute_paths(values, repo_root),
-        **{key: tuple(value) if isinstance(value, list) else value for key, value in values.items() if key in KEPT_SETTINGS})
+        **kept)
 
 
 # The pyproject.toml at or above start that has a [tool.testrex] table, as

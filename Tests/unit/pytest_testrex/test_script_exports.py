@@ -19,6 +19,7 @@ def unused(write_file, tmp_path, monkeypatch):
     return find
 
 
+@pytest.mark.requires_binary("git")
 def test_a_finding_says_where_it_is(write_file, tmp_path):
     write_file("src/a.js", "\nexport function f() {}\n")
 
